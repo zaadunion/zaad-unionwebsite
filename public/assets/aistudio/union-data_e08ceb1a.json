@@ -1,0 +1,296 @@
+{
+  "settings": {
+    "unionName": "ZAAD STUDENTS UNION",
+    "tagline": "Zeal for Academic Advancement of Da'wa",
+    "heroDescription": "An official student union under SA'ADA at Islamic Da'wa Academy, advancing scholarly rigor, purposeful da'wa, literary culture, and student welfare across every wing.",
+    "heroBadgeTitle": "Islamic Da'wa Academy",
+    "heroBadgeSubtitle": "Union under SA'ADA",
+    "heroBgImage": "https://res.cloudinary.com/u06zyiub/image/upload/v1796172802/zaad-union/hero/1796172801431-4d9c551c.webp",
+    "logoUrl": "https://res.cloudinary.com/u06zyiub/image/upload/v1796211840/zaad-union/branding/1796211839406-d66fbf88.png",
+    "aboutHistory": "Established under SA'ADA at Islamic Da'wa Academy, ZAAD (Zeal for Academic Advancement of Da'wa) unites students in cultivating academic depth, constructive dialogue, and dedicated service.",
+    "aboutVision": "To nurture principled scholars and thoughtful leaders at Islamic Da'wa Academy who advance knowledge, character, and purposeful da'wa.",
+    "aboutMission": "To foster scholarly inquiry, organize impactful academic and cultural forums under SA'ADA, and support every student's intellectual and spiritual growth.",
+    "aboutValues": "Sincerity, Academic Excellence, Scholarly Brotherhood, Service, and Integrity.",
+    "aboutImage": "https://res.cloudinary.com/u06zyiub/image/upload/v1796211770/zaad-union/about/1796211769074-684c7f45.png",
+    "contactEmail": "zaadstudentsunion@gmail.com",
+    "contactPhone": "+00 000 000 0000",
+    "institutionInfo": "Islamic Da'wa Academy",
+    "socialLinks": {
+      "instagram": "https://instagram.com/zaad_union",
+      "twitter": "",
+      "linkedin": "",
+      "youtube": ""
+    },
+    "sectionOrder": [
+      "hero",
+      "achievements",
+      "about",
+      "committee",
+      "leaders",
+      "events",
+      "gallery",
+      "contact"
+    ],
+    "sectionVisibility": {
+      "hero": true,
+      "achievements": true,
+      "about": true,
+      "committee": true,
+      "leaders": true,
+      "events": true,
+      "gallery": true,
+      "contact": true
+    },
+    "updatedAt": "2026-12-03T02:05:01.418Z"
+  },
+  "draftSettings": null,
+  "committee": [
+    {
+      "id": "cm-gs",
+      "fullName": "General Secretary",
+      "position": "General Secretary",
+      "isPresident": false,
+      "biography": "Coordinates ZAAD administration, official records, council agendas, and collaboration with SA'ADA leadership.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 3,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "cm-js",
+      "fullName": "Joint Secretary",
+      "position": "Joint Secretary",
+      "isPresident": false,
+      "biography": "Facilitates program logistics, student communications, and outreach across class representatives at Islamic Da'wa Academy.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 4,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "cm-president",
+      "fullName": "Sayyid Mis'ab Qaziyaar",
+      "position": "President",
+      "isPresident": true,
+      "biography": "Presides over the ZAAD executive council under SA'ADA and represents the student body across academic and institutional forums at Islamic Da'wa Academy.",
+      "photoUrl": "https://res.cloudinary.com/u06zyiub/image/upload/v1796210621/zaad-union/committee/1796210620443-4f3f1819.jpg",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 1,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-12-02T11:23:44.156Z"
+    },
+    {
+      "id": "cm-treasurer",
+      "fullName": "Treasurer",
+      "position": "Treasurer",
+      "isPresident": false,
+      "biography": "Manages union allocations, program budgets, and transparent financial stewardship for all ZAAD activities.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 5,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "cm-vp",
+      "fullName": "Muhammed Anas K",
+      "position": "Vice President",
+      "isPresident": false,
+      "biography": "Supports executive governance, coordinates inter-wing academic initiatives, and oversees student welfare programs across the academy.",
+      "photoUrl": "https://res.cloudinary.com/u06zyiub/image/upload/v1796194013/zaad-union/committee/1796194013023-7267c4c9.webp",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 2,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-12-02T06:47:31.781Z"
+    }
+  ],
+  "leaders": [
+    {
+      "id": "leader-1",
+      "fullName": "Academic Wing Convener",
+      "position": "Academic Secretary",
+      "departmentClass": "Academic Wing · Islamic Da'wa Academy",
+      "description": "Coordinates study circles, scholarly workshops, and academic mentorship for students.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 1,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "leader-2",
+      "fullName": "Da'wa & Literary Convener",
+      "position": "Da'wa & Literary Secretary",
+      "departmentClass": "Da'wa Wing · SA'ADA",
+      "description": "Organizes oratory forums, Islamic discourse sessions, and literary publications.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 2,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "leader-3",
+      "fullName": "Cultural & Welfare Lead",
+      "position": "Welfare & Cultural Coordinator",
+      "departmentClass": "Campus Life · Islamic Da'wa Academy",
+      "description": "Leads student welfare initiatives, campus programs, and community engagement.",
+      "photoUrl": "",
+      "socialLinks": {
+        "instagram": "",
+        "twitter": "",
+        "linkedin": "",
+        "youtube": ""
+      },
+      "displayOrder": 3,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    }
+  ],
+  "gallery": [
+    {
+      "id": "gal-1",
+      "title": "Islamic Da'wa Academy Pavilion",
+      "category": "Campus",
+      "imageUrl": "/src/assets/images/hero_union_campus_1795580680577.jpg",
+      "caption": "Academy grounds and collaborative student learning spaces.",
+      "displayOrder": 1,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "gal-2",
+      "title": "ZAAD Executive Council Session",
+      "category": "Meetings",
+      "imageUrl": "/src/assets/images/about_union_collab_1795580680023.jpg",
+      "caption": "Committee strategy and planning session under SA'ADA.",
+      "displayOrder": 2,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "gal-3",
+      "title": "ZAAD Inauguration Emblem",
+      "category": "Events",
+      "imageUrl": "/src/assets/images/event_leadership_summit_1795580680114.jpg",
+      "caption": "Official visual highlight for ZAAD Students Union under SA'ADA.",
+      "displayOrder": 3,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z"
+    }
+  ],
+  "events": [
+    {
+      "id": "event-1",
+      "title": "ZAAD Annual Academic & Da'wa Summit",
+      "eventDate": "2026-12-10",
+      "location": "Main Auditorium, Islamic Da'wa Academy",
+      "description": "Flagship gathering under SA'ADA uniting student leaders, faculty mentors, and academic coordinators to chart the term's scholarly roadmap.",
+      "posterUrl": "/src/assets/images/event_leadership_summit_1795580680114.jpg",
+      "status": "upcoming",
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "event-2",
+      "title": "ZAAD Union Inauguration Ceremony",
+      "eventDate": "2026-10-15",
+      "location": "Academy Conference Hall",
+      "description": "Formal induction of the ZAAD executive committee under SA'ADA at Islamic Da'wa Academy.",
+      "posterUrl": "/src/assets/images/about_union_collab_1795580680023.jpg",
+      "status": "completed",
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z",
+      "updatedAt": "2026-11-29T11:46:29.825Z"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "ach-1",
+      "metricValue": "100%",
+      "title": "Student Representation",
+      "description": "Active representation across all classes and wings under SA'ADA.",
+      "category": "Governance",
+      "displayOrder": 1,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z"
+    },
+    {
+      "id": "ach-1795953896639-dicq8",
+      "metricValue": "03",
+      "title": "Academic Forums",
+      "description": "Regular study circles, scholarly workshops, and purposeful da'wa initiatives at Islamic Da'wa Academy.",
+      "category": "Milestone",
+      "displayOrder": 3,
+      "isPublished": true,
+      "createdAt": "2026-11-29T12:04:57.074Z"
+    },
+    {
+      "id": "ach-1795953940359-0iql4",
+      "metricValue": "8+",
+      "title": "Literary & Oratory Culture",
+      "description": "Platforms for writing, public speaking, and thoughtful campus discourse.",
+      "category": "Milestone",
+      "displayOrder": 4,
+      "isPublished": true,
+      "createdAt": "2026-11-29T12:05:40.478Z"
+    },
+    {
+      "id": "ach-4",
+      "metricValue": "24/7",
+      "title": "Student Welfare Desk",
+      "description": "Dedicated peer support connecting academy students with union leadership.",
+      "category": "Welfare",
+      "displayOrder": 4,
+      "isPublished": true,
+      "createdAt": "2026-11-29T11:46:29.825Z"
+    }
+  ],
+  "messages": []
+}
