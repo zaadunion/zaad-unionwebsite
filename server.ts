@@ -44,20 +44,27 @@ dotenv.config();
 const PORT = Number(process.env.PORT) || 3000;
 
 function resolveWritableDir(preferred: string, fallbackName: string): string {
-  try {
-    fs.mkdirSync(preferred, { recursive: true });
-    return preferred;
-  } catch {
-    const tmp = path.resolve(os.tmpdir(), 'zaad-union', fallbackName);
-    fs.mkdirSync(tmp, { recursive: true });
-    return tmp;
+  if (!process.env.VERCEL) {
+    try {
+      fs.mkdirSync(preferred, { recursive: true });
+      const probe = path.join(preferred, `.write-probe-${process.pid}`);
+      fs.writeFileSync(probe, '');
+      fs.unlinkSync(probe);
+      return preferred;
+    } catch {
+      // Fall back to os.tmpdir() on read-only filesystems
+    }
   }
+  const tmp = path.resolve(os.tmpdir(), 'zaad-union', fallbackName);
+  fs.mkdirSync(tmp, { recursive: true });
+  return tmp;
 }
 
 const UPLOADS_DIR = resolveWritableDir(path.resolve(process.cwd(), 'uploads'), 'uploads');
 const DATA_DIR = resolveWritableDir(path.resolve(process.cwd(), 'data'), 'data');
 const PASSCODE_FILE = path.resolve(DATA_DIR, 'admin-passcode.json');
 const UNION_DATA_FILE = path.resolve(DATA_DIR, 'union-data.json');
+const BUNDLED_DATA_FILE = path.resolve(process.cwd(), 'data', 'union-data.json');
 const ATTACHMENT_SEED_FILE = path.resolve(
   process.cwd(),
   'public',
@@ -69,8 +76,25 @@ const CLOUDINARY_STORE_PUBLIC_ID = 'zaad-union/store/union-data.json';
 const CLOUDINARY_PASSCODE_PUBLIC_ID = 'zaad-union/store/admin-passcode.json';
 const ALLOWED_MEDIA_PUBLIC_ID_RE =
   /^zaad-union\/(branding|hero|about|committee|leaders|gallery|events)\/[a-zA-Z0-9_-]{1,128}$/;
-const SESSION_SECRET =
-  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+function resolveSessionSecret(): string {
+  const explicit = (process.env.ADMIN_SESSION_SECRET || '').trim();
+  if (explicit) return explicit;
+  const seedParts = [
+    process.env.CLOUDINARY_API_SECRET,
+    process.env.SUPABASE_SECRET_KEY,
+    process.env.ADMIN_PANEL_PASSWORD,
+    process.env.VERCEL_PROJECT_ID,
+  ]
+    .map((v) => (v || '').trim())
+    .filter(Boolean);
+  if (seedParts.length > 0) {
+    return crypto.createHmac('sha256', 'zaad-union-session-key').update(seedParts.join('|')).digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const SESSION_SECRET = resolveSessionSecret();
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 const ALLOWED_FOLDERS = new Set([
@@ -682,10 +706,15 @@ function getStoreLatestTimestamp(store: Partial<UnionDataStore> | null | undefin
 }
 
 async function readLocalUnionStoreIfPresent(): Promise<UnionDataStore | null> {
-  if (!fs.existsSync(UNION_DATA_FILE)) return null;
+  const candidate = fs.existsSync(UNION_DATA_FILE)
+    ? UNION_DATA_FILE
+    : fs.existsSync(BUNDLED_DATA_FILE)
+    ? BUNDLED_DATA_FILE
+    : null;
+  if (!candidate) return null;
   try {
     const raw = JSON.parse(
-      await fs.promises.readFile(UNION_DATA_FILE, 'utf-8')
+      await fs.promises.readFile(candidate, 'utf-8')
     ) as Partial<UnionDataStore>;
     return normalizeUnionStore(raw);
   } catch {
@@ -700,7 +729,7 @@ async function writeUnionStoreAtomic(data: UnionDataStore): Promise<void> {
 }
 
 async function loadSeedStoreFromAttachmentOrLocal(): Promise<UnionDataStore | null> {
-  for (const filePath of [ATTACHMENT_SEED_FILE, UNION_DATA_FILE]) {
+  for (const filePath of [BUNDLED_DATA_FILE, ATTACHMENT_SEED_FILE, UNION_DATA_FILE]) {
     if (!fs.existsSync(filePath)) continue;
     try {
       const raw = JSON.parse(
@@ -801,14 +830,14 @@ async function readLocalOrCloudUnionStore(): Promise<UnionDataStore> {
         );
         if (cloudStore) {
           const normalized = normalizeUnionStore(cloudStore);
-          await writeUnionStoreAtomic(normalized);
+          await writeUnionStoreAtomic(normalized).catch(() => undefined);
           return normalized;
         }
 
         const initial =
           (await loadSeedStoreFromAttachmentOrLocal()) || createInitialUnionStore();
         await migrateExternalCloudinaryImages(initial).catch(() => undefined);
-        await writeUnionStoreAtomic(initial);
+        await writeUnionStoreAtomic(initial).catch(() => undefined);
         await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, initial).catch(
           () => undefined
         );
@@ -963,7 +992,7 @@ const upload = multer({
   },
 });
 
-async function startServer() {
+export async function createExpressApp(): Promise<express.Express> {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -1954,6 +1983,11 @@ async function startServer() {
     next(err);
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createExpressApp();
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
@@ -1992,7 +2026,9 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  });
+}

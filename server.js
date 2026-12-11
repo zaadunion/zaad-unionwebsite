@@ -1,9 +1,9 @@
 // server.ts
 import express from "express";
 import http from "http";
-import fs from "fs";
+import fs2 from "fs";
 import os from "os";
-import path from "path";
+import path2 from "path";
 import crypto from "crypto";
 import multer from "multer";
 import dotenv from "dotenv";
@@ -12,7 +12,6 @@ import { v2 as cloudinary } from "cloudinary";
 // src/lib/defaults.ts
 var DEFAULT_SECTION_ORDER = [
   "hero",
-  "achievements",
   "about",
   "committee",
   "leaders",
@@ -22,7 +21,6 @@ var DEFAULT_SECTION_ORDER = [
 ];
 var DEFAULT_SECTION_VISIBILITY = {
   hero: true,
-  achievements: true,
   about: true,
   committee: true,
   leaders: true,
@@ -37,12 +35,12 @@ var DEFAULT_SITE_SETTINGS = {
   heroBadgeTitle: "Islamic Da'wa Academy",
   heroBadgeSubtitle: "Union under SA'ADA",
   heroBgImage: "/assets/aistudio/ZAAD_UNIONingrutaion_36fd60a2.png",
-  logoUrl: "",
+  logoUrl: "/src/assets/images/zaad-emblem.png",
   aboutHistory: "Established under SA'ADA at Islamic Da'wa Academy, ZAAD (Zeal for Academic Advancement of Da'wa) unites students in cultivating academic depth, constructive dialogue, and dedicated service.",
   aboutVision: "To nurture principled scholars and thoughtful leaders at Islamic Da'wa Academy who advance knowledge, character, and purposeful da'wa.",
   aboutMission: "To foster scholarly inquiry, organize impactful academic and cultural forums under SA'ADA, and support every student's intellectual and spiritual growth.",
   aboutValues: "Sincerity, Academic Excellence, Scholarly Brotherhood, Service, and Integrity.",
-  aboutImage: "/src/assets/images/about_union_collab_1795580680023.jpg",
+  aboutImage: "/src/assets/images/zaad-logo-full.png",
   contactEmail: "contact@zaad-saada.org",
   institutionInfo: "SA'ADA \xB7 Islamic Da'wa Academy",
   socialLinks: {
@@ -54,44 +52,6 @@ var DEFAULT_SITE_SETTINGS = {
   sectionOrder: DEFAULT_SECTION_ORDER,
   sectionVisibility: DEFAULT_SECTION_VISIBILITY
 };
-var DEFAULT_ACHIEVEMENTS = [
-  {
-    id: "ach-1",
-    metricValue: "100%",
-    title: "Student Representation",
-    description: "Active representation across all classes and wings under SA'ADA.",
-    category: "Governance",
-    displayOrder: 1,
-    isPublished: true
-  },
-  {
-    id: "ach-2",
-    metricValue: "12+",
-    title: "Academic Circles",
-    description: "Study circles, research seminars, and scholarly mentorship sessions.",
-    category: "Academics",
-    displayOrder: 2,
-    isPublished: true
-  },
-  {
-    id: "ach-3",
-    metricValue: "08+",
-    title: "Da'wa & Literary Programs",
-    description: "Oratory platforms, literary showcases, and community outreach drives.",
-    category: "Da'wa & Culture",
-    displayOrder: 3,
-    isPublished: true
-  },
-  {
-    id: "ach-4",
-    metricValue: "24/7",
-    title: "Student Welfare Desk",
-    description: "Dedicated peer support connecting academy students with union leadership.",
-    category: "Welfare",
-    displayOrder: 4,
-    isPublished: true
-  }
-];
 var DEFAULT_COMMITTEE = [
   {
     id: "cm-president",
@@ -146,41 +106,6 @@ var DEFAULT_COMMITTEE = [
     photoUrl: "",
     socialLinks: {},
     displayOrder: 5,
-    isPublished: true
-  }
-];
-var DEFAULT_LEADERS = [
-  {
-    id: "leader-1",
-    fullName: "Academic Wing Convener",
-    position: "Academic Secretary",
-    departmentClass: "Academic Wing \xB7 Islamic Da'wa Academy",
-    description: "Coordinates study circles, scholarly workshops, and academic mentorship for students.",
-    photoUrl: "",
-    socialLinks: {},
-    displayOrder: 1,
-    isPublished: true
-  },
-  {
-    id: "leader-2",
-    fullName: "Da'wa & Literary Convener",
-    position: "Da'wa & Literary Secretary",
-    departmentClass: "Da'wa Wing \xB7 SA'ADA",
-    description: "Organizes oratory forums, Islamic discourse sessions, and literary publications.",
-    photoUrl: "",
-    socialLinks: {},
-    displayOrder: 2,
-    isPublished: true
-  },
-  {
-    id: "leader-3",
-    fullName: "Cultural & Welfare Lead",
-    position: "Welfare & Cultural Coordinator",
-    departmentClass: "Campus Life \xB7 Islamic Da'wa Academy",
-    description: "Leads student welfare initiatives, campus programs, and community engagement.",
-    photoUrl: "",
-    socialLinks: {},
-    displayOrder: 3,
     isPublished: true
   }
 ];
@@ -264,24 +189,449 @@ function isValidDateYMD(dateStr) {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim());
 }
 
+// src/lib/supabaseServer.ts
+import fs from "fs";
+import path from "path";
+import { createClient } from "@supabase/supabase-js";
+var VALID_SECTIONS = new Set(DEFAULT_SECTION_ORDER);
+function cleanEnvValue(raw) {
+  if (!raw) return "";
+  let val = raw.trim();
+  if (val.startsWith('"') && val.endsWith('"') && val.length >= 2 || val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+function isValidSupabaseHttpsUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1" || host.startsWith("10.") || host.startsWith("192.168.") || host === "169.254.169.254") {
+      return false;
+    }
+    return host.endsWith(".supabase.co") || host.endsWith(".supabase.in");
+  } catch {
+    return false;
+  }
+}
+function readSupabaseConfigFile() {
+  try {
+    const filePath = path.resolve(process.cwd(), "supabase-config.json");
+    if (!fs.existsSync(filePath)) return {};
+    const raw = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+function getSupabaseConfig() {
+  const fileCfg = readSupabaseConfigFile();
+  const rawUrl = cleanEnvValue(process.env.SUPABASE_URL) || cleanEnvValue(process.env.VITE_SUPABASE_URL) || cleanEnvValue(fileCfg.url);
+  const url = isValidSupabaseHttpsUrl(rawUrl) ? rawUrl.replace(/\/+$/, "") : "";
+  const publishableKey = cleanEnvValue(process.env.SUPABASE_PUBLISHABLE_KEY) || cleanEnvValue(process.env.SUPABASE_ANON_KEY) || cleanEnvValue(process.env.VITE_SUPABASE_PUBLISHABLE_KEY) || cleanEnvValue(fileCfg.publishableKey);
+  const secretKey = cleanEnvValue(process.env.SUPABASE_SECRET_KEY) || cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return { url, publishableKey, secretKey };
+}
+function isSupabaseConfigured() {
+  const { url, publishableKey, secretKey } = getSupabaseConfig();
+  return Boolean(url && (secretKey || publishableKey));
+}
+function buildClient(key) {
+  const { url } = getSupabaseConfig();
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false
+    }
+  });
+}
+function getSupabaseReadClient(preferSecret = false) {
+  const { publishableKey, secretKey } = getSupabaseConfig();
+  if (preferSecret && secretKey) return buildClient(secretKey);
+  if (publishableKey) return buildClient(publishableKey);
+  if (secretKey) return buildClient(secretKey);
+  return null;
+}
+function getSupabaseAdminClient() {
+  const { secretKey } = getSupabaseConfig();
+  if (!secretKey) return null;
+  return buildClient(secretKey);
+}
+function getSupabaseSchemaSql() {
+  try {
+    const schemaPath = path.resolve(process.cwd(), "supabase", "schema.sql");
+    if (fs.existsSync(schemaPath)) {
+      return fs.readFileSync(schemaPath, "utf-8");
+    }
+  } catch {
+  }
+  return "";
+}
+function isMissingTableError(err) {
+  if (!err) return false;
+  if (err.code === "PGRST205" || err.code === "42P01") return true;
+  return typeof err.message === "string" && err.message.includes("schema cache");
+}
+function mapSettingsRowToSiteSettings(row) {
+  const orderInput = Array.isArray(row.section_order) ? row.section_order : DEFAULT_SECTION_ORDER;
+  const cleanOrder = orderInput.filter((k) => VALID_SECTIONS.has(k)).slice(0, 8);
+  for (const key of DEFAULT_SECTION_ORDER) {
+    if (!cleanOrder.includes(key)) cleanOrder.push(key);
+  }
+  const visRaw = row.section_visibility && typeof row.section_visibility === "object" ? row.section_visibility : {};
+  return {
+    unionName: clampText(String(row.union_name || ""), 100) || DEFAULT_SITE_SETTINGS.unionName,
+    tagline: clampText(String(row.tagline || ""), 200) || DEFAULT_SITE_SETTINGS.tagline,
+    heroDescription: clampText(String(row.hero_description || ""), 600),
+    heroBadgeTitle: clampText(String(row.hero_badge_title || ""), 80),
+    heroBadgeSubtitle: clampText(String(row.hero_badge_subtitle || ""), 120),
+    heroBgImage: sanitizeUrl(String(row.hero_bg_image || "")),
+    logoUrl: sanitizeUrl(String(row.logo_url || "")),
+    aboutHistory: clampText(String(row.about_history || ""), 1500),
+    aboutVision: clampText(String(row.about_vision || ""), 800),
+    aboutMission: clampText(String(row.about_mission || ""), 800),
+    aboutValues: clampText(String(row.about_values || ""), 800),
+    aboutImage: sanitizeUrl(String(row.about_image || "")),
+    contactEmail: clampText(String(row.contact_email || ""), 160),
+    institutionInfo: clampText(String(row.institution_info || ""), 300),
+    socialLinks: sanitizeSocialLinks(row.social_links || {}),
+    sectionOrder: cleanOrder,
+    sectionVisibility: {
+      hero: visRaw.hero !== false,
+      about: visRaw.about !== false,
+      committee: visRaw.committee !== false,
+      leaders: visRaw.leaders !== false,
+      events: visRaw.events !== false,
+      gallery: visRaw.gallery !== false,
+      contact: visRaw.contact !== false
+    },
+    updatedAt: typeof row.updated_at === "string" ? row.updated_at : (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function mapSiteSettingsToRow(id, s) {
+  return {
+    id,
+    union_name: s.unionName,
+    tagline: s.tagline,
+    hero_description: s.heroDescription,
+    hero_badge_title: s.heroBadgeTitle,
+    hero_badge_subtitle: s.heroBadgeSubtitle,
+    hero_bg_image: s.heroBgImage,
+    logo_url: s.logoUrl,
+    about_history: s.aboutHistory,
+    about_vision: s.aboutVision,
+    about_mission: s.aboutMission,
+    about_values: s.aboutValues,
+    about_image: s.aboutImage,
+    contact_email: s.contactEmail,
+    institution_info: s.institutionInfo,
+    social_links: s.socialLinks || {},
+    section_order: s.sectionOrder,
+    section_visibility: s.sectionVisibility,
+    updated_at: s.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function checkSupabaseStatus() {
+  const { url, publishableKey, secretKey } = getSupabaseConfig();
+  const base = {
+    configured: Boolean(url && (publishableKey || secretKey)),
+    projectUrl: url,
+    hasPublishableKey: Boolean(publishableKey),
+    hasSecretKey: Boolean(secretKey),
+    tablesReady: false,
+    rowCounts: {
+      siteSettings: 0,
+      committee: 0,
+      gallery: 0,
+      events: 0,
+      messages: null
+    }
+  };
+  if (!base.configured) {
+    return base;
+  }
+  const client = getSupabaseReadClient(Boolean(secretKey));
+  if (!client) return base;
+  try {
+    const [settingsRes, committeeRes, galleryRes, eventsRes] = await Promise.all([
+      client.from("site_settings").select("id", { count: "exact" }).limit(1),
+      client.from("committee_members").select("id", { count: "exact" }).limit(1),
+      client.from("gallery_images").select("id", { count: "exact" }).limit(1),
+      client.from("events").select("id", { count: "exact" }).limit(1)
+    ]);
+    const firstErr = settingsRes.error || committeeRes.error || galleryRes.error || eventsRes.error;
+    if (firstErr) {
+      if (isMissingTableError(firstErr)) {
+        return {
+          ...base,
+          tablesReady: false,
+          error: "Database tables have not been created in Supabase yet. Run the SQL schema in Supabase SQL Editor."
+        };
+      }
+      if (firstErr.code === "42501") {
+        return {
+          ...base,
+          tablesReady: false,
+          error: "Tables exist, but PostgreSQL SELECT grants are missing for the anon role. Re-run the updated SQL schema (which includes the GRANT statements) in Supabase SQL Editor."
+        };
+      }
+      return {
+        ...base,
+        tablesReady: false,
+        error: firstErr.message || firstErr.hint || "Unable to query Supabase tables."
+      };
+    }
+    let messagesCount = null;
+    if (secretKey) {
+      const msgRes = await client.from("contact_messages").select("id", { count: "exact" }).limit(1);
+      if (!msgRes.error) {
+        messagesCount = msgRes.count ?? 0;
+      }
+    }
+    return {
+      ...base,
+      tablesReady: true,
+      rowCounts: {
+        siteSettings: settingsRes.count ?? 0,
+        committee: committeeRes.count ?? 0,
+        gallery: galleryRes.count ?? 0,
+        events: eventsRes.count ?? 0,
+        messages: messagesCount
+      }
+    };
+  } catch (err) {
+    return {
+      ...base,
+      tablesReady: false,
+      error: err instanceof Error ? err.message : "Unable to reach Supabase."
+    };
+  }
+}
+async function readUnionStoreFromSupabase(options) {
+  const { secretKey } = getSupabaseConfig();
+  const useSecret = options.includePrivate && Boolean(secretKey);
+  const client = getSupabaseReadClient(useSecret);
+  if (!client) {
+    return { store: null, tablesReady: false, hasMainRow: false };
+  }
+  try {
+    const [settingsRes, committeeRes, galleryRes, eventsRes] = await Promise.all([
+      client.from("site_settings").select("*"),
+      client.from("committee_members").select("*").order("display_order", { ascending: true }),
+      client.from("gallery_images").select("*").order("display_order", { ascending: true }),
+      client.from("events").select("*").order("event_date", { ascending: false })
+    ]);
+    const firstErr = settingsRes.error || committeeRes.error || galleryRes.error || eventsRes.error;
+    if (firstErr) {
+      if (isMissingTableError(firstErr)) {
+        return { store: null, tablesReady: false, hasMainRow: false };
+      }
+      return { store: null, tablesReady: false, hasMainRow: false };
+    }
+    const settingsRows = settingsRes.data || [];
+    const mainRow = settingsRows.find((r) => r.id === "main");
+    if (!mainRow) {
+      return { store: null, tablesReady: true, hasMainRow: false };
+    }
+    const draftRow = settingsRows.find((r) => r.id === "draft");
+    let messages = [];
+    if (useSecret) {
+      const msgRes = await client.from("contact_messages").select("*").order("created_at", { ascending: false });
+      if (!msgRes.error && Array.isArray(msgRes.data)) {
+        messages = msgRes.data.map((m) => ({
+          id: String(m.id || ""),
+          senderName: clampText(String(m.sender_name || ""), 120),
+          senderEmail: clampText(String(m.sender_email || ""), 160),
+          subject: clampText(String(m.subject || ""), 180),
+          message: clampText(String(m.message || ""), 2500),
+          isRead: Boolean(m.is_read),
+          createdAt: typeof m.created_at === "string" ? m.created_at : void 0
+        }));
+      }
+    }
+    const store = {
+      settings: mapSettingsRowToSiteSettings(mainRow),
+      draftSettings: draftRow ? mapSettingsRowToSiteSettings(draftRow) : null,
+      committee: (committeeRes.data || []).map((c) => ({
+        id: String(c.id || ""),
+        fullName: clampText(String(c.full_name || ""), 120),
+        position: clampText(String(c.position || ""), 100),
+        isPresident: Boolean(c.is_president),
+        biography: clampText(String(c.biography || ""), 1500),
+        photoUrl: sanitizeUrl(String(c.photo_url || "")),
+        socialLinks: sanitizeSocialLinks(c.social_links || {}),
+        displayOrder: Number(c.display_order) || 0,
+        isPublished: c.is_published !== false,
+        createdAt: typeof c.created_at === "string" ? c.created_at : void 0,
+        updatedAt: typeof c.updated_at === "string" ? c.updated_at : void 0
+      })),
+      gallery: (galleryRes.data || []).map((g) => ({
+        id: String(g.id || ""),
+        title: clampText(String(g.title || ""), 140),
+        category: clampText(String(g.category || ""), 80) || "General",
+        imageUrl: sanitizeUrl(String(g.image_url || "")),
+        caption: clampText(String(g.caption || ""), 400),
+        displayOrder: Number(g.display_order) || 0,
+        isPublished: g.is_published !== false,
+        createdAt: typeof g.created_at === "string" ? g.created_at : void 0
+      })),
+      events: (eventsRes.data || []).map((e) => ({
+        id: String(e.id || ""),
+        title: clampText(String(e.title || ""), 160),
+        eventDate: isValidDateYMD(String(e.event_date || "")) ? String(e.event_date) : (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+        location: clampText(String(e.location || ""), 180),
+        description: clampText(String(e.description || ""), 1500),
+        posterUrl: sanitizeUrl(String(e.poster_url || "")),
+        status: e.status === "completed" ? "completed" : "upcoming",
+        isPublished: e.is_published !== false,
+        createdAt: typeof e.created_at === "string" ? e.created_at : void 0,
+        updatedAt: typeof e.updated_at === "string" ? e.updated_at : void 0
+      })),
+      messages
+    };
+    return { store, tablesReady: true, hasMainRow: true };
+  } catch {
+    return { store: null, tablesReady: false, hasMainRow: false };
+  }
+}
+async function replaceTableRows(client, table, rows) {
+  if (rows.length > 0) {
+    const { error: upsertErr } = await client.from(table).upsert(rows, { onConflict: "id" });
+    if (upsertErr) throw new Error(upsertErr.message);
+  }
+  const { data: existingRows, error: selectErr } = await client.from(table).select("id");
+  if (selectErr) throw new Error(selectErr.message);
+  const keepIds = new Set(rows.map((r) => String(r.id)));
+  const idsToRemove = (existingRows || []).map((r) => String(r.id || "")).filter((id) => id && !keepIds.has(id));
+  if (idsToRemove.length > 0) {
+    const { error: delErr } = await client.from(table).delete().in("id", idsToRemove);
+    if (delErr) throw new Error(delErr.message);
+  }
+}
+async function syncUnionStoreToSupabase(store) {
+  const client = getSupabaseAdminClient();
+  if (!client) {
+    throw new Error(
+      "SUPABASE_SECRET_KEY is required in Settings -> Secrets for server-side database writes."
+    );
+  }
+  const settingsRows = [mapSiteSettingsToRow("main", store.settings)];
+  if (store.draftSettings) {
+    settingsRows.push(mapSiteSettingsToRow("draft", store.draftSettings));
+  }
+  const { error: settingsErr } = await client.from("site_settings").upsert(settingsRows, { onConflict: "id" });
+  if (settingsErr) throw new Error(settingsErr.message);
+  if (!store.draftSettings) {
+    await client.from("site_settings").delete().eq("id", "draft");
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await replaceTableRows(
+    client,
+    "committee_members",
+    store.committee.map((c) => ({
+      id: c.id,
+      full_name: c.fullName,
+      position: c.position,
+      is_president: Boolean(c.isPresident),
+      biography: c.biography || "",
+      photo_url: c.photoUrl || "",
+      social_links: c.socialLinks || {},
+      display_order: Number(c.displayOrder) || 0,
+      is_published: c.isPublished !== false,
+      created_at: c.createdAt || now,
+      updated_at: c.updatedAt || now
+    }))
+  );
+  await replaceTableRows(
+    client,
+    "gallery_images",
+    store.gallery.map((g) => ({
+      id: g.id,
+      title: g.title,
+      category: g.category || "General",
+      image_url: g.imageUrl,
+      caption: g.caption || "",
+      display_order: Number(g.displayOrder) || 0,
+      is_published: g.isPublished !== false,
+      created_at: g.createdAt || now
+    }))
+  );
+  await replaceTableRows(
+    client,
+    "events",
+    store.events.map((e) => ({
+      id: e.id,
+      title: e.title,
+      event_date: e.eventDate,
+      location: e.location || "",
+      description: e.description || "",
+      poster_url: e.posterUrl || "",
+      status: e.status === "completed" ? "completed" : "upcoming",
+      is_published: e.isPublished !== false,
+      created_at: e.createdAt || now,
+      updated_at: e.updatedAt || now
+    }))
+  );
+  await replaceTableRows(
+    client,
+    "contact_messages",
+    store.messages.map((m) => ({
+      id: m.id,
+      sender_name: m.senderName,
+      sender_email: m.senderEmail,
+      subject: m.subject,
+      message: m.message,
+      is_read: Boolean(m.isRead),
+      created_at: m.createdAt || now
+    }))
+  );
+}
+async function insertContactMessageToSupabase(entry) {
+  const client = getSupabaseReadClient(true);
+  if (!client) return false;
+  try {
+    const { error } = await client.from("contact_messages").insert({
+      id: entry.id,
+      sender_name: entry.senderName,
+      sender_email: entry.senderEmail,
+      subject: entry.subject,
+      message: entry.message,
+      is_read: false,
+      created_at: entry.createdAt || (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 // server.ts
 dotenv.config();
 var PORT = Number(process.env.PORT) || 3e3;
 function resolveWritableDir(preferred, fallbackName) {
-  try {
-    fs.mkdirSync(preferred, { recursive: true });
-    return preferred;
-  } catch {
-    const tmp = path.resolve(os.tmpdir(), "zaad-union", fallbackName);
-    fs.mkdirSync(tmp, { recursive: true });
-    return tmp;
+  if (!process.env.VERCEL) {
+    try {
+      fs2.mkdirSync(preferred, { recursive: true });
+      const probe = path2.join(preferred, `.write-probe-${process.pid}`);
+      fs2.writeFileSync(probe, "");
+      fs2.unlinkSync(probe);
+      return preferred;
+    } catch {
+    }
   }
+  const tmp = path2.resolve(os.tmpdir(), "zaad-union", fallbackName);
+  fs2.mkdirSync(tmp, { recursive: true });
+  return tmp;
 }
-var UPLOADS_DIR = resolveWritableDir(path.resolve(process.cwd(), "uploads"), "uploads");
-var DATA_DIR = resolveWritableDir(path.resolve(process.cwd(), "data"), "data");
-var PASSCODE_FILE = path.resolve(DATA_DIR, "admin-passcode.json");
-var UNION_DATA_FILE = path.resolve(DATA_DIR, "union-data.json");
-var ATTACHMENT_SEED_FILE = path.resolve(
+var UPLOADS_DIR = resolveWritableDir(path2.resolve(process.cwd(), "uploads"), "uploads");
+var DATA_DIR = resolveWritableDir(path2.resolve(process.cwd(), "data"), "data");
+var PASSCODE_FILE = path2.resolve(DATA_DIR, "admin-passcode.json");
+var UNION_DATA_FILE = path2.resolve(DATA_DIR, "union-data.json");
+var BUNDLED_DATA_FILE = path2.resolve(process.cwd(), "data", "union-data.json");
+var ATTACHMENT_SEED_FILE = path2.resolve(
   process.cwd(),
   "public",
   "assets",
@@ -291,7 +641,21 @@ var ATTACHMENT_SEED_FILE = path.resolve(
 var CLOUDINARY_STORE_PUBLIC_ID = "zaad-union/store/union-data.json";
 var CLOUDINARY_PASSCODE_PUBLIC_ID = "zaad-union/store/admin-passcode.json";
 var ALLOWED_MEDIA_PUBLIC_ID_RE = /^zaad-union\/(branding|hero|about|committee|leaders|gallery|events)\/[a-zA-Z0-9_-]{1,128}$/;
-var SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+function resolveSessionSecret() {
+  const explicit = (process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (explicit) return explicit;
+  const seedParts = [
+    process.env.CLOUDINARY_API_SECRET,
+    process.env.SUPABASE_SECRET_KEY,
+    process.env.ADMIN_PANEL_PASSWORD,
+    process.env.VERCEL_PROJECT_ID
+  ].map((v) => (v || "").trim()).filter(Boolean);
+  if (seedParts.length > 0) {
+    return crypto.createHmac("sha256", "zaad-union-session-key").update(seedParts.join("|")).digest("hex");
+  }
+  return crypto.randomBytes(32).toString("hex");
+}
+var SESSION_SECRET = resolveSessionSecret();
 var SESSION_TTL_MS = 8 * 60 * 60 * 1e3;
 var ALLOWED_FOLDERS = /* @__PURE__ */ new Set([
   "branding",
@@ -302,10 +666,10 @@ var ALLOWED_FOLDERS = /* @__PURE__ */ new Set([
   "gallery",
   "events"
 ]);
-var VALID_SECTIONS = new Set(DEFAULT_SECTION_ORDER);
+var VALID_SECTIONS2 = new Set(DEFAULT_SECTION_ORDER);
 for (const folder of ALLOWED_FOLDERS) {
   try {
-    fs.mkdirSync(path.join(UPLOADS_DIR, folder), { recursive: true });
+    fs2.mkdirSync(path2.join(UPLOADS_DIR, folder), { recursive: true });
   } catch {
   }
 }
@@ -437,9 +801,9 @@ function getEnvPasscode() {
   return (process.env.ADMIN_PANEL_PASSWORD || "").trim();
 }
 function readStoredPasscode() {
-  if (!fs.existsSync(PASSCODE_FILE)) return null;
+  if (!fs2.existsSync(PASSCODE_FILE)) return null;
   try {
-    const raw = JSON.parse(fs.readFileSync(PASSCODE_FILE, "utf-8"));
+    const raw = JSON.parse(fs2.readFileSync(PASSCODE_FILE, "utf-8"));
     if (typeof raw.salt === "string" && typeof raw.hash === "string" && raw.salt && raw.hash) {
       return {
         salt: raw.salt,
@@ -454,19 +818,19 @@ function readStoredPasscode() {
 }
 var passcodeHydrationPromise = null;
 async function ensurePasscodeHydrated() {
-  if (fs.existsSync(PASSCODE_FILE) || !isCloudinaryConfigured()) return;
+  if (fs2.existsSync(PASSCODE_FILE) || !isCloudinaryConfigured()) return;
   if (!passcodeHydrationPromise) {
     passcodeHydrationPromise = (async () => {
       const remote = await downloadPrivateJsonFromCloudinary(
         CLOUDINARY_PASSCODE_PUBLIC_ID
       );
-      if (remote && typeof remote.salt === "string" && typeof remote.hash === "string" && remote.salt && remote.hash && !fs.existsSync(PASSCODE_FILE)) {
+      if (remote && typeof remote.salt === "string" && typeof remote.hash === "string" && remote.salt && remote.hash && !fs2.existsSync(PASSCODE_FILE)) {
         const record = {
           salt: remote.salt,
           hash: remote.hash,
           updatedAt: typeof remote.updatedAt === "string" ? remote.updatedAt : (/* @__PURE__ */ new Date()).toISOString()
         };
-        await fs.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
+        await fs2.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
           mode: 384
         });
       }
@@ -557,16 +921,32 @@ function createInitialUnionStore() {
     settings: { ...DEFAULT_SITE_SETTINGS, updatedAt: (/* @__PURE__ */ new Date()).toISOString() },
     draftSettings: null,
     committee: DEFAULT_COMMITTEE.map((c) => ({ ...c })),
-    leaders: DEFAULT_LEADERS.map((l) => ({ ...l })),
     gallery: DEFAULT_GALLERY.map((g) => ({ ...g })),
     events: DEFAULT_EVENTS.map((e) => ({ ...e })),
-    achievements: DEFAULT_ACHIEVEMENTS.map((a) => ({ ...a })),
     messages: []
   };
 }
 function stripDeprecatedSettingsFields(rawSettings) {
   const { contactPhone: _removed, ...rest } = rawSettings;
-  return rest;
+  const cleaned = { ...rest };
+  if (Array.isArray(cleaned.sectionOrder)) {
+    cleaned.sectionOrder = cleaned.sectionOrder.filter(
+      (k) => VALID_SECTIONS2.has(k)
+    );
+  }
+  if (cleaned.sectionVisibility && typeof cleaned.sectionVisibility === "object") {
+    const vis = cleaned.sectionVisibility;
+    cleaned.sectionVisibility = {
+      hero: vis.hero !== false,
+      about: vis.about !== false,
+      committee: vis.committee !== false,
+      leaders: vis.leaders !== false,
+      events: vis.events !== false,
+      gallery: vis.gallery !== false,
+      contact: vis.contact !== false
+    };
+  }
+  return cleaned;
 }
 function normalizeUnionStore(raw) {
   const cleanSettings = raw.settings ? stripDeprecatedSettingsFields(raw.settings) : null;
@@ -577,10 +957,8 @@ function normalizeUnionStore(raw) {
     settings: cleanSettings ? { ...DEFAULT_SITE_SETTINGS, ...cleanSettings } : { ...DEFAULT_SITE_SETTINGS },
     draftSettings: cleanDraft ? { ...DEFAULT_SITE_SETTINGS, ...cleanDraft } : null,
     committee: Array.isArray(raw.committee) ? raw.committee : DEFAULT_COMMITTEE,
-    leaders: Array.isArray(raw.leaders) ? raw.leaders : DEFAULT_LEADERS,
     gallery: Array.isArray(raw.gallery) ? raw.gallery : DEFAULT_GALLERY,
     events: Array.isArray(raw.events) ? raw.events : DEFAULT_EVENTS,
-    achievements: Array.isArray(raw.achievements) ? raw.achievements : DEFAULT_ACHIEVEMENTS,
     messages: Array.isArray(raw.messages) ? raw.messages : []
   };
 }
@@ -612,19 +990,6 @@ function sanitizeImportedStore(raw) {
       updatedAt: typeof c.updatedAt === "string" && c.updatedAt ? c.updatedAt : now
     };
   }) : DEFAULT_COMMITTEE.map((c) => ({ ...c }));
-  const leaders = Array.isArray(raw.leaders) ? raw.leaders.filter((l) => l && typeof l === "object").slice(0, 200).map((l, idx) => ({
-    id: typeof l.id === "string" && isValidId(l.id) ? l.id : `leader-${idx + 1}`,
-    fullName: clampText(l.fullName, 120) || "Union Leader",
-    position: clampText(l.position, 100) || "Representative",
-    departmentClass: clampText(l.departmentClass, 120),
-    description: clampText(l.description, 800),
-    photoUrl: sanitizeUrl(l.photoUrl),
-    socialLinks: sanitizeSocialLinks(l.socialLinks),
-    displayOrder: Math.max(0, Math.min(5e3, Math.round(Number(l.displayOrder) || 0))),
-    isPublished: l.isPublished !== false,
-    createdAt: typeof l.createdAt === "string" && l.createdAt ? l.createdAt : now,
-    updatedAt: typeof l.updatedAt === "string" && l.updatedAt ? l.updatedAt : now
-  })) : DEFAULT_LEADERS.map((l) => ({ ...l }));
   const gallery = Array.isArray(raw.gallery) ? raw.gallery.filter((g) => g && typeof g === "object").slice(0, 300).map((g, idx) => ({
     id: typeof g.id === "string" && isValidId(g.id) ? g.id : `gal-${idx + 1}`,
     title: clampText(g.title, 140) || "Union Photo",
@@ -647,16 +1012,6 @@ function sanitizeImportedStore(raw) {
     createdAt: typeof e.createdAt === "string" && e.createdAt ? e.createdAt : now,
     updatedAt: typeof e.updatedAt === "string" && e.updatedAt ? e.updatedAt : now
   })) : DEFAULT_EVENTS.map((e) => ({ ...e }));
-  const achievements = Array.isArray(raw.achievements) ? raw.achievements.filter((a) => a && typeof a === "object").slice(0, 100).map((a, idx) => ({
-    id: typeof a.id === "string" && isValidId(a.id) ? a.id : `ach-${idx + 1}`,
-    metricValue: clampText(a.metricValue, 24) || "1",
-    title: clampText(a.title, 120) || "Milestone",
-    description: clampText(a.description, 400),
-    category: clampText(a.category, 60) || "Milestone",
-    displayOrder: Math.max(0, Math.min(500, Math.round(Number(a.displayOrder) || 0))),
-    isPublished: a.isPublished !== false,
-    createdAt: typeof a.createdAt === "string" && a.createdAt ? a.createdAt : now
-  })) : DEFAULT_ACHIEVEMENTS.map((a) => ({ ...a }));
   const messages = Array.isArray(raw.messages) ? raw.messages.filter((m) => m && typeof m === "object").slice(0, 500).map((m, idx) => ({
     id: typeof m.id === "string" && isValidId(m.id) ? m.id : `msg-${idx + 1}`,
     senderName: clampText(m.senderName, 120),
@@ -670,10 +1025,8 @@ function sanitizeImportedStore(raw) {
     settings: baseSettings,
     draftSettings,
     committee,
-    leaders,
     gallery,
     events,
-    achievements,
     messages
   };
 }
@@ -726,9 +1079,6 @@ async function migrateExternalCloudinaryImages(store) {
   for (const item of store.committee) {
     item.photoUrl = await migrateUrl(item.photoUrl, "committee");
   }
-  for (const item of store.leaders) {
-    item.photoUrl = await migrateUrl(item.photoUrl, "leaders");
-  }
   for (const item of store.gallery) {
     item.imageUrl = await migrateUrl(item.imageUrl, "gallery");
   }
@@ -739,17 +1089,59 @@ async function migrateExternalCloudinaryImages(store) {
 }
 var storeQueue = Promise.resolve();
 var storeHydrationPromise = null;
+var startupCloudSyncPromise = null;
+var hasCompletedStartupSync = false;
+function getStoreLatestTimestamp(store) {
+  if (!store) return 0;
+  let latest = 0;
+  const consider = (val) => {
+    if (typeof val !== "string" || !val) return;
+    const ms = Date.parse(val);
+    if (Number.isFinite(ms) && ms > latest) {
+      latest = ms;
+    }
+  };
+  consider(store.settings?.updatedAt);
+  consider(store.draftSettings?.updatedAt);
+  for (const c of store.committee || []) {
+    consider(c.updatedAt);
+    consider(c.createdAt);
+  }
+  for (const g of store.gallery || []) {
+    consider(g.createdAt);
+  }
+  for (const e of store.events || []) {
+    consider(e.updatedAt);
+    consider(e.createdAt);
+  }
+  for (const m of store.messages || []) {
+    consider(m.createdAt);
+  }
+  return latest;
+}
+async function readLocalUnionStoreIfPresent() {
+  const candidate = fs2.existsSync(UNION_DATA_FILE) ? UNION_DATA_FILE : fs2.existsSync(BUNDLED_DATA_FILE) ? BUNDLED_DATA_FILE : null;
+  if (!candidate) return null;
+  try {
+    const raw = JSON.parse(
+      await fs2.promises.readFile(candidate, "utf-8")
+    );
+    return normalizeUnionStore(raw);
+  } catch {
+    return null;
+  }
+}
 async function writeUnionStoreAtomic(data) {
-  const tmpPath = `${UNION_DATA_FILE}.${process.pid}.${Date.now()}.tmp`;
-  await fs.promises.writeFile(tmpPath, JSON.stringify(data, null, 2), { mode: 384 });
-  await fs.promises.rename(tmpPath, UNION_DATA_FILE);
+  const tmpPath = `${UNION_DATA_FILE}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  await fs2.promises.writeFile(tmpPath, JSON.stringify(data, null, 2), { mode: 384 });
+  await fs2.promises.rename(tmpPath, UNION_DATA_FILE);
 }
 async function loadSeedStoreFromAttachmentOrLocal() {
-  for (const filePath of [ATTACHMENT_SEED_FILE, UNION_DATA_FILE]) {
-    if (!fs.existsSync(filePath)) continue;
+  for (const filePath of [BUNDLED_DATA_FILE, ATTACHMENT_SEED_FILE, UNION_DATA_FILE]) {
+    if (!fs2.existsSync(filePath)) continue;
     try {
       const raw = JSON.parse(
-        await fs.promises.readFile(filePath, "utf-8")
+        await fs2.promises.readFile(filePath, "utf-8")
       );
       return sanitizeImportedStore(raw);
     } catch {
@@ -758,46 +1150,75 @@ async function loadSeedStoreFromAttachmentOrLocal() {
   }
   return null;
 }
-async function syncSeedToNewCloudinaryOnStartup() {
-  const cfg = ensureCloudinaryConfigured();
-  if (!cfg) return;
-  const markerFile = path.resolve(
-    DATA_DIR,
-    `.cloudinary-synced-${cfg.cloud_name.replace(/[^a-z0-9_-]/gi, "_")}`
-  );
-  if (fs.existsSync(markerFile)) return;
-  try {
-    const cloudStore = await downloadPrivateJsonFromCloudinary(
-      CLOUDINARY_STORE_PUBLIC_ID
-    );
-    if (!cloudStore) {
-      const sourceStore = await loadSeedStoreFromAttachmentOrLocal() || createInitialUnionStore();
-      const { migratedCount: migratedCount2 } = await migrateExternalCloudinaryImages(sourceStore);
-      await writeUnionStoreAtomic(sourceStore);
-      await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, sourceStore);
-      await fs.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
-      console.log(
-        `Synced store to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount2} image(s)).`
-      );
+function syncSeedToNewCloudinaryOnStartup() {
+  if (hasCompletedStartupSync) return Promise.resolve();
+  if (startupCloudSyncPromise) return startupCloudSyncPromise;
+  startupCloudSyncPromise = (async () => {
+    const cfg = ensureCloudinaryConfigured();
+    if (!cfg) {
+      hasCompletedStartupSync = true;
       return;
     }
-    const normalized = sanitizeImportedStore(cloudStore);
-    const { migratedCount } = await migrateExternalCloudinaryImages(normalized);
-    if (migratedCount > 0) {
-      await writeUnionStoreAtomic(normalized);
-      await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, normalized);
-      console.log(
-        `Migrated ${migratedCount} external image(s) to Cloudinary cloud "${cfg.cloud_name}".`
+    const markerFile = path2.resolve(
+      DATA_DIR,
+      `.cloudinary-synced-${cfg.cloud_name.replace(/[^a-z0-9_-]/gi, "_")}`
+    );
+    try {
+      const cloudStore = await downloadPrivateJsonFromCloudinary(
+        CLOUDINARY_STORE_PUBLIC_ID
       );
+      const localStore = await readLocalUnionStoreIfPresent();
+      if (!cloudStore) {
+        const sourceStore = localStore || await loadSeedStoreFromAttachmentOrLocal() || createInitialUnionStore();
+        const { migratedCount } = await migrateExternalCloudinaryImages(sourceStore);
+        await writeUnionStoreAtomic(sourceStore);
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, sourceStore);
+        await fs2.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
+        console.log(
+          `Synced store to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount} image(s)).`
+        );
+        hasCompletedStartupSync = true;
+        return;
+      }
+      const normalizedCloud = normalizeUnionStore(cloudStore);
+      const cloudTs = getStoreLatestTimestamp(normalizedCloud);
+      const localTs = getStoreLatestTimestamp(localStore);
+      if (localStore && localTs > cloudTs) {
+        const { migratedCount } = await migrateExternalCloudinaryImages(localStore);
+        await writeUnionStoreAtomic(localStore);
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, localStore);
+        console.log(
+          `Uploaded newer local store changes to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount} image(s)).`
+        );
+      } else {
+        const { migratedCount } = await migrateExternalCloudinaryImages(normalizedCloud);
+        await writeUnionStoreAtomic(normalizedCloud);
+        if (migratedCount > 0) {
+          await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, normalizedCloud);
+        }
+        if (cloudTs > localTs) {
+          console.log(
+            `Restored newer union data from Cloudinary cloud "${cfg.cloud_name}".`
+          );
+        }
+      }
+      await fs2.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
+      hasCompletedStartupSync = true;
+    } catch (err) {
+      const detail = extractSafeCloudinaryError(err);
+      if (detail) console.warn("Cloudinary startup sync skipped:", detail);
+      hasCompletedStartupSync = true;
     }
-    await fs.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
-  } catch (err) {
-    const detail = extractSafeCloudinaryError(err);
-    if (detail) console.warn("Cloudinary startup sync skipped:", detail);
-  }
+  })().finally(() => {
+    startupCloudSyncPromise = null;
+  });
+  return startupCloudSyncPromise;
 }
-async function readUnionStore() {
-  if (!fs.existsSync(UNION_DATA_FILE)) {
+async function readLocalOrCloudUnionStore() {
+  if (isCloudinaryConfigured() && !hasCompletedStartupSync) {
+    await syncSeedToNewCloudinaryOnStartup();
+  }
+  if (!fs2.existsSync(UNION_DATA_FILE)) {
     if (!storeHydrationPromise) {
       storeHydrationPromise = (async () => {
         const cloudStore = await downloadPrivateJsonFromCloudinary(
@@ -805,12 +1226,12 @@ async function readUnionStore() {
         );
         if (cloudStore) {
           const normalized = normalizeUnionStore(cloudStore);
-          await writeUnionStoreAtomic(normalized);
+          await writeUnionStoreAtomic(normalized).catch(() => void 0);
           return normalized;
         }
         const initial = await loadSeedStoreFromAttachmentOrLocal() || createInitialUnionStore();
         await migrateExternalCloudinaryImages(initial).catch(() => void 0);
-        await writeUnionStoreAtomic(initial);
+        await writeUnionStoreAtomic(initial).catch(() => void 0);
         await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, initial).catch(
           () => void 0
         );
@@ -823,18 +1244,49 @@ async function readUnionStore() {
   }
   try {
     const raw = JSON.parse(
-      await fs.promises.readFile(UNION_DATA_FILE, "utf-8")
+      await fs2.promises.readFile(UNION_DATA_FILE, "utf-8")
     );
     return normalizeUnionStore(raw);
   } catch {
     return createInitialUnionStore();
   }
 }
+async function readUnionStore(options) {
+  const localStore = await readLocalOrCloudUnionStore();
+  if (isSupabaseConfigured()) {
+    const hasSecretKey = Boolean(getSupabaseConfig().secretKey);
+    const includePrivate = Boolean(options?.includePrivate && hasSecretKey);
+    const supaRes = await readUnionStoreFromSupabase({ includePrivate });
+    if (supaRes.tablesReady && supaRes.hasMainRow && supaRes.store) {
+      const merged = {
+        ...supaRes.store,
+        draftSettings: includePrivate ? supaRes.store.draftSettings : localStore.draftSettings,
+        messages: includePrivate ? supaRes.store.messages : localStore.messages
+      };
+      await writeUnionStoreAtomic(merged).catch(() => void 0);
+      return merged;
+    }
+    if (supaRes.tablesReady && !supaRes.hasMainRow && hasSecretKey) {
+      await syncUnionStoreToSupabase(localStore).catch((err) => {
+        console.warn("Initial Supabase seed skipped:", err instanceof Error ? err.message : err);
+      });
+    }
+  }
+  return localStore;
+}
 function mutateUnionStore(fn) {
   const run = storeQueue.then(async () => {
-    const store = await readUnionStore();
+    const store = await readUnionStore({ includePrivate: true });
     const result = await fn(store);
     await writeUnionStoreAtomic(store);
+    if (getSupabaseConfig().secretKey) {
+      const status = await checkSupabaseStatus();
+      if (status.tablesReady) {
+        await syncUnionStoreToSupabase(store).catch((err) => {
+          console.warn("Supabase sync skipped:", err instanceof Error ? err.message : err);
+        });
+      }
+    }
     if (isCloudinaryConfigured()) {
       await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, store).catch((err) => {
         const detail = extractSafeCloudinaryError(err);
@@ -851,7 +1303,7 @@ function isValidId(id) {
 }
 function sanitizeSiteSettings(input, fallback) {
   const orderInput = Array.isArray(input.sectionOrder) ? input.sectionOrder : fallback.sectionOrder;
-  const cleanOrder = orderInput.filter((k) => VALID_SECTIONS.has(k)).slice(0, 8);
+  const cleanOrder = orderInput.filter((k) => VALID_SECTIONS2.has(k)).slice(0, 8);
   for (const key of DEFAULT_SECTION_ORDER) {
     if (!cleanOrder.includes(key)) cleanOrder.push(key);
   }
@@ -875,7 +1327,6 @@ function sanitizeSiteSettings(input, fallback) {
     sectionOrder: cleanOrder,
     sectionVisibility: {
       hero: visInput.hero !== false,
-      achievements: visInput.achievements !== false,
       about: visInput.about !== false,
       committee: visInput.committee !== false,
       leaders: visInput.leaders !== false,
@@ -906,27 +1357,27 @@ var upload = multer({
     files: 1
   }
 });
-async function startServer() {
+async function createExpressApp() {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok" });
+    res.json({
+      status: "ok",
+      cloudinaryConfigured: isCloudinaryConfigured(),
+      supabaseConfigured: isSupabaseConfigured()
+    });
   });
   app.get("/api/union/public", async (_req, res) => {
     try {
       const store = await readUnionStore();
       const committee = store.committee.filter((c) => c.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
-      const leaders = store.leaders.filter((l) => l.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
       const gallery = store.gallery.filter((g) => g.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
-      const achievements = store.achievements.filter((a) => a.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
       const events = store.events.filter((e) => e.isPublished).sort((a, b) => (b.eventDate || "").localeCompare(a.eventDate || ""));
       res.json({
         settings: store.settings,
         committee,
-        leaders,
         gallery,
         events,
-        achievements,
         isPreviewMode: false
       });
     } catch {
@@ -959,6 +1410,9 @@ async function startServer() {
       await mutateUnionStore((store) => {
         store.messages.unshift(entry);
       });
+      if (isSupabaseConfigured() && !getSupabaseConfig().secretKey) {
+        await insertContactMessageToSupabase(entry).catch(() => false);
+      }
       res.status(201).json({ id: entry.id });
     } catch {
       res.status(500).json({ error: "Unable to save message right now." });
@@ -1000,7 +1454,7 @@ async function startServer() {
         hash,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      await fs.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
+      await fs2.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
         flag: "wx",
         mode: 384
       });
@@ -1077,7 +1531,7 @@ async function startServer() {
           hash,
           updatedAt: (/* @__PURE__ */ new Date()).toISOString()
         };
-        await fs.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
+        await fs2.promises.writeFile(PASSCODE_FILE, JSON.stringify(record, null, 2), {
           mode: 384
         });
         await uploadPrivateJsonToCloudinary(CLOUDINARY_PASSCODE_PUBLIC_ID, record).catch(
@@ -1097,10 +1551,8 @@ async function startServer() {
       res.json({
         settings,
         committee: store.committee.filter((c) => c.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
-        leaders: store.leaders.filter((l) => l.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         gallery: store.gallery.filter((g) => g.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         events: store.events.filter((e) => e.isPublished).sort((a, b) => (b.eventDate || "").localeCompare(a.eventDate || "")),
-        achievements: store.achievements.filter((a) => a.isPublished).sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         isPreviewMode: Boolean(store.draftSettings)
       });
     } catch {
@@ -1109,17 +1561,14 @@ async function startServer() {
   });
   app.get("/api/admin/union", requireAdminAuth, async (_req, res) => {
     try {
-      const store = await readUnionStore();
+      const [store, supabaseStatus] = await Promise.all([
+        readUnionStore({ includePrivate: true }),
+        checkSupabaseStatus()
+      ]);
       const committee = [...store.committee].sort(
         (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
       );
-      const leaders = [...store.leaders].sort(
-        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
-      );
       const gallery = [...store.gallery].sort(
-        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
-      );
-      const achievements = [...store.achievements].sort(
         (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
       );
       const events = [...store.events].sort(
@@ -1132,15 +1581,100 @@ async function startServer() {
         settings: store.draftSettings || store.settings,
         hasDraft: Boolean(store.draftSettings),
         cloudinaryConfigured: isCloudinaryConfigured(),
+        supabaseStatus,
         committee,
-        leaders,
         gallery,
         events,
-        achievements,
         messages
       });
     } catch {
       res.status(500).json({ error: "Failed to load admin data." });
+    }
+  });
+  app.get("/api/admin/supabase/status", requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      res.json({
+        status,
+        schemaSql: getSupabaseSchemaSql()
+      });
+    } catch {
+      res.status(500).json({ error: "Failed to inspect Supabase connection." });
+    }
+  });
+  app.post("/api/admin/supabase/sync", requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      if (!status.configured) {
+        res.status(400).json({ error: "Supabase project URL and key are not configured." });
+        return;
+      }
+      if (!status.tablesReady) {
+        res.status(400).json({
+          error: "Supabase tables are not created yet. Copy and run the SQL schema in your Supabase SQL Editor first."
+        });
+        return;
+      }
+      if (!status.hasSecretKey) {
+        res.status(400).json({
+          error: "Add SUPABASE_SECRET_KEY in Settings -> Secrets so the server can write database records to Supabase."
+        });
+        return;
+      }
+      const localStore = await readLocalOrCloudUnionStore();
+      await syncUnionStoreToSupabase(localStore);
+      const updatedStatus = await checkSupabaseStatus();
+      res.json({
+        ok: true,
+        message: "Synced all union database tables to Supabase.",
+        status: updatedStatus
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : "Failed to sync database to Supabase."
+      });
+    }
+  });
+  app.post("/api/admin/supabase/pull", requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      if (!status.configured || !status.tablesReady) {
+        res.status(400).json({ error: "Supabase tables are not ready yet." });
+        return;
+      }
+      const resData = await readUnionStoreFromSupabase({
+        includePrivate: status.hasSecretKey
+      });
+      if (!resData.hasMainRow || !resData.store) {
+        res.json({
+          ok: true,
+          restored: false,
+          message: "No records found in Supabase yet. Click Push Website Data to seed your tables."
+        });
+        return;
+      }
+      const localStore = await readLocalOrCloudUnionStore();
+      const merged = {
+        ...resData.store,
+        draftSettings: status.hasSecretKey ? resData.store.draftSettings : localStore.draftSettings,
+        messages: status.hasSecretKey ? resData.store.messages : localStore.messages
+      };
+      await writeUnionStoreAtomic(merged);
+      if (isCloudinaryConfigured()) {
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, merged).catch(
+          () => void 0
+        );
+      }
+      res.json({
+        ok: true,
+        restored: true,
+        message: "Pulled latest database records from Supabase.",
+        status: await checkSupabaseStatus()
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : "Failed to pull from Supabase."
+      });
     }
   });
   app.get("/api/admin/storage-status", requireAdminAuth, (_req, res) => {
@@ -1149,6 +1683,44 @@ async function startServer() {
       configured: isCloudinaryConfigured()
     });
   });
+  app.post(
+    "/api/admin/store/restore-from-cloud",
+    requireAdminAuth,
+    async (_req, res) => {
+      try {
+        const cfg = ensureCloudinaryConfigured();
+        if (!cfg) {
+          res.status(503).json({
+            error: "Cloudinary cloud storage is not connected. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Settings \u2192 Secrets."
+          });
+          return;
+        }
+        const cloudStore = await downloadPrivateJsonFromCloudinary(
+          CLOUDINARY_STORE_PUBLIC_ID
+        );
+        if (!cloudStore) {
+          res.json({
+            ok: true,
+            restored: false,
+            message: "No saved data backup was found on this Cloudinary account yet."
+          });
+          return;
+        }
+        const normalized = normalizeUnionStore(cloudStore);
+        await writeUnionStoreAtomic(normalized);
+        res.json({
+          ok: true,
+          restored: true,
+          message: "Restored saved photos and texts from Cloudinary."
+        });
+      } catch (err) {
+        const detail = extractSafeCloudinaryError(err);
+        res.status(502).json({
+          error: detail ? formatCloudinaryGuidance(detail) : "Failed to restore from Cloudinary."
+        });
+      }
+    }
+  );
   app.get("/api/admin/store/export", requireAdminAuth, async (_req, res) => {
     try {
       const store = await readUnionStore();
@@ -1179,17 +1751,15 @@ async function startServer() {
         store.settings = nextStore.settings;
         store.draftSettings = nextStore.draftSettings;
         store.committee = nextStore.committee;
-        store.leaders = nextStore.leaders;
         store.gallery = nextStore.gallery;
         store.events = nextStore.events;
-        store.achievements = nextStore.achievements;
         store.messages = nextStore.messages;
       });
-      const markerFile = path.resolve(
+      const markerFile = path2.resolve(
         DATA_DIR,
         `.cloudinary-synced-${cfg.cloud_name.replace(/[^a-z0-9_-]/gi, "_")}`
       );
-      await fs.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
+      await fs2.promises.writeFile(markerFile, (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
       res.json({
         ok: true,
         migratedCount,
@@ -1294,79 +1864,6 @@ async function startServer() {
     }
     await mutateUnionStore((store) => {
       store.committee = store.committee.filter((c) => c.id !== id);
-    });
-    res.json({ deleted: true });
-  });
-  app.post("/api/admin/leaders", requireAdminAuth, async (req, res) => {
-    const fullName = clampText(req.body?.fullName, 120);
-    const position = clampText(req.body?.position, 100);
-    if (!fullName || !position) {
-      res.status(400).json({ error: "Full name and position are required." });
-      return;
-    }
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const record = {
-      id: `ld-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
-      fullName,
-      position,
-      departmentClass: clampText(req.body?.departmentClass, 120),
-      description: clampText(req.body?.description, 800),
-      photoUrl: sanitizeUrl(req.body?.photoUrl),
-      socialLinks: sanitizeSocialLinks(req.body?.socialLinks),
-      displayOrder: Math.max(0, Math.min(5e3, Math.round(Number(req.body?.displayOrder) || 0))),
-      isPublished: req.body?.isPublished !== false,
-      createdAt: now,
-      updatedAt: now
-    };
-    await mutateUnionStore((store) => {
-      store.leaders.push(record);
-    });
-    res.status(201).json(record);
-  });
-  app.put("/api/admin/leaders/:id", requireAdminAuth, async (req, res) => {
-    const id = String(req.params.id || "");
-    if (!isValidId(id)) {
-      res.status(400).json({ error: "Invalid leader ID." });
-      return;
-    }
-    const fullName = clampText(req.body?.fullName, 120);
-    const position = clampText(req.body?.position, 100);
-    if (!fullName || !position) {
-      res.status(400).json({ error: "Full name and position are required." });
-      return;
-    }
-    const updated = await mutateUnionStore((store) => {
-      const idx = store.leaders.findIndex((l) => l.id === id);
-      if (idx === -1) return null;
-      const next = {
-        ...store.leaders[idx],
-        fullName,
-        position,
-        departmentClass: clampText(req.body?.departmentClass, 120),
-        description: clampText(req.body?.description, 800),
-        photoUrl: sanitizeUrl(req.body?.photoUrl),
-        socialLinks: sanitizeSocialLinks(req.body?.socialLinks),
-        displayOrder: Math.max(0, Math.min(5e3, Math.round(Number(req.body?.displayOrder) || 0))),
-        isPublished: req.body?.isPublished !== false,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      store.leaders[idx] = next;
-      return next;
-    });
-    if (!updated) {
-      res.status(404).json({ error: "Leader not found." });
-      return;
-    }
-    res.json(updated);
-  });
-  app.delete("/api/admin/leaders/:id", requireAdminAuth, async (req, res) => {
-    const id = String(req.params.id || "");
-    if (!isValidId(id)) {
-      res.status(400).json({ error: "Invalid leader ID." });
-      return;
-    }
-    await mutateUnionStore((store) => {
-      store.leaders = store.leaders.filter((l) => l.id !== id);
     });
     res.json({ deleted: true });
   });
@@ -1504,72 +2001,6 @@ async function startServer() {
     }
     await mutateUnionStore((store) => {
       store.events = store.events.filter((e) => e.id !== id);
-    });
-    res.json({ deleted: true });
-  });
-  app.post("/api/admin/achievements", requireAdminAuth, async (req, res) => {
-    const metricValue = clampText(req.body?.metricValue, 24);
-    const title = clampText(req.body?.title, 120);
-    if (!metricValue || !title) {
-      res.status(400).json({ error: "Metric value and title are required." });
-      return;
-    }
-    const record = {
-      id: `ach-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
-      metricValue,
-      title,
-      description: clampText(req.body?.description, 400),
-      category: clampText(req.body?.category, 60) || "Milestone",
-      displayOrder: Math.max(0, Math.min(500, Math.round(Number(req.body?.displayOrder) || 0))),
-      isPublished: req.body?.isPublished !== false,
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    await mutateUnionStore((store) => {
-      store.achievements.push(record);
-    });
-    res.status(201).json(record);
-  });
-  app.put("/api/admin/achievements/:id", requireAdminAuth, async (req, res) => {
-    const id = String(req.params.id || "");
-    if (!isValidId(id)) {
-      res.status(400).json({ error: "Invalid achievement ID." });
-      return;
-    }
-    const metricValue = clampText(req.body?.metricValue, 24);
-    const title = clampText(req.body?.title, 120);
-    if (!metricValue || !title) {
-      res.status(400).json({ error: "Metric value and title are required." });
-      return;
-    }
-    const updated = await mutateUnionStore((store) => {
-      const idx = store.achievements.findIndex((a) => a.id === id);
-      if (idx === -1) return null;
-      const next = {
-        ...store.achievements[idx],
-        metricValue,
-        title,
-        description: clampText(req.body?.description, 400),
-        category: clampText(req.body?.category, 60) || "Milestone",
-        displayOrder: Math.max(0, Math.min(500, Math.round(Number(req.body?.displayOrder) || 0))),
-        isPublished: req.body?.isPublished !== false
-      };
-      store.achievements[idx] = next;
-      return next;
-    });
-    if (!updated) {
-      res.status(404).json({ error: "Achievement not found." });
-      return;
-    }
-    res.json(updated);
-  });
-  app.delete("/api/admin/achievements/:id", requireAdminAuth, async (req, res) => {
-    const id = String(req.params.id || "");
-    if (!isValidId(id)) {
-      res.status(400).json({ error: "Invalid achievement ID." });
-      return;
-    }
-    await mutateUnionStore((store) => {
-      store.achievements = store.achievements.filter((a) => a.id !== id);
     });
     res.json({ deleted: true });
   });
@@ -1751,9 +2182,9 @@ async function startServer() {
         if (cfg && ALLOWED_MEDIA_PUBLIC_ID_RE.test(publicId)) {
           await cloudinary.uploader.destroy(publicId, { ...cfg, resource_type: "image", invalidate: true }).catch(() => void 0);
         }
-        const targetPath = path.resolve(UPLOADS_DIR, folder, filename);
-        if (targetPath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(targetPath)) {
-          await fs.promises.unlink(targetPath);
+        const targetPath = path2.resolve(UPLOADS_DIR, folder, filename);
+        if (targetPath.startsWith(UPLOADS_DIR + path2.sep) && fs2.existsSync(targetPath)) {
+          await fs2.promises.unlink(targetPath);
         }
         res.json({ deleted: true });
       } catch {
@@ -1768,6 +2199,10 @@ async function startServer() {
     }
     next(err);
   });
+  return app;
+}
+async function startServer() {
+  const app = await createExpressApp();
   const httpServer = http.createServer(app);
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
@@ -1792,10 +2227,10 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), "dist");
+    const distDir = path2.resolve(process.cwd(), "dist");
     app.use(express.static(distDir));
     app.get("*", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+      res.sendFile(path2.join(distDir, "index.html"));
     });
   }
   httpServer.listen(PORT, "0.0.0.0", () => {
@@ -1803,7 +2238,12 @@ async function startServer() {
     void syncSeedToNewCloudinaryOnStartup();
   });
 }
-startServer().catch((err) => {
-  console.error("Fatal server startup error:", err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Fatal server startup error:", err);
+    process.exit(1);
+  });
+}
+export {
+  createExpressApp
+};
