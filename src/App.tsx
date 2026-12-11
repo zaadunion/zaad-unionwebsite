@@ -199,8 +199,6 @@ function UnionApp() {
                 onNavigate={navigate}
               />
             );
-          case 'achievements':
-            return null;
           default:
             return null;
         }

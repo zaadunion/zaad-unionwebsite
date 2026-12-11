@@ -1,10 +1,8 @@
 import {
   SiteSettings,
   CommitteeMember,
-  Leader,
   GalleryImage,
   UnionEvent,
-  Achievement,
   ContactMessage,
 } from '@/src/types/union';
 import { clampText, sanitizeSocialLinks, sanitizeUrl } from '@/src/lib/validation';
@@ -12,22 +10,35 @@ import { clampText, sanitizeSocialLinks, sanitizeUrl } from '@/src/lib/validatio
 export interface PublicUnionData {
   settings: SiteSettings;
   committee: CommitteeMember[];
-  leaders: Leader[];
   gallery: GalleryImage[];
   events: UnionEvent[];
-  achievements: Achievement[];
   isPreviewMode: boolean;
+}
+
+export interface SupabaseStatusInfo {
+  configured: boolean;
+  projectUrl: string;
+  hasPublishableKey: boolean;
+  hasSecretKey: boolean;
+  tablesReady: boolean;
+  rowCounts: {
+    siteSettings: number;
+    committee: number;
+    gallery: number;
+    events: number;
+    messages: number | null;
+  };
+  error?: string;
 }
 
 export interface AdminUnionData {
   settings: SiteSettings;
   hasDraft: boolean;
   cloudinaryConfigured?: boolean;
+  supabaseStatus?: SupabaseStatusInfo;
   committee: CommitteeMember[];
-  leaders: Leader[];
   gallery: GalleryImage[];
   events: UnionEvent[];
-  achievements: Achievement[];
   messages: ContactMessage[];
 }
 
@@ -140,32 +151,6 @@ export async function upsertCommitteeMember(
   return saved.id;
 }
 
-export async function upsertLeader(
-  id: string | null,
-  data: Omit<Leader, 'id' | 'createdAt' | 'updatedAt'>,
-  token: string
-): Promise<string> {
-  const url = id ? `/api/admin/leaders/${id}` : '/api/admin/leaders';
-  const res = await fetch(url, {
-    method: id ? 'PUT' : 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      ...data,
-      fullName: clampText(data.fullName, 120),
-      position: clampText(data.position, 100),
-      departmentClass: clampText(data.departmentClass, 120),
-      description: clampText(data.description, 800),
-      photoUrl: sanitizeUrl(data.photoUrl),
-      socialLinks: sanitizeSocialLinks(data.socialLinks),
-    }),
-  });
-  const saved = await parseJsonOrThrow<Leader>(res, 'Failed to save leader.');
-  return saved.id;
-}
-
 export async function upsertGalleryImage(
   id: string | null,
   data: Omit<GalleryImage, 'id' | 'createdAt'>,
@@ -215,36 +200,120 @@ export async function upsertEvent(
   return saved.id;
 }
 
-export async function upsertAchievement(
-  id: string | null,
-  data: Omit<Achievement, 'id' | 'createdAt'>,
-  token: string
+export type UploadFolder =
+  | 'branding'
+  | 'hero'
+  | 'about'
+  | 'committee'
+  | 'gallery'
+  | 'events';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+export async function optimizeImageForWeb(file: File): Promise<File> {
+  if (file.size <= 350 * 1024) return file;
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 1600;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, '');
+          resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
+        },
+        'image/webp',
+        0.86
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+export function validateImageFile(file: File): string | null {
+  const hasValidType = ALLOWED_IMAGE_TYPES.includes(file.type);
+  const hasValidExt = /\.(jpe?g|png|webp)$/i.test(file.name);
+  if (!hasValidType && !(file.type === '' && hasValidExt)) {
+    return 'Invalid format. Only JPG, PNG, and WebP images are supported.';
+  }
+  if (file.size === 0) {
+    return 'Selected image file is empty (0 bytes).';
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return 'File size exceeds the 5 MB limit.';
+  }
+  return null;
+}
+
+export async function uploadUnionImage(
+  file: File,
+  folder: UploadFolder,
+  token: string,
+  optimizeWebp = true
 ): Promise<string> {
-  const url = id ? `/api/admin/achievements/${id}` : '/api/admin/achievements';
-  const res = await fetch(url, {
-    method: id ? 'PUT' : 'POST',
+  const validationError = validateImageFile(file);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+  if (!token) {
+    throw new Error('You must unlock the Admin Portal to upload images.');
+  }
+
+  const fileToSend = optimizeWebp ? await optimizeImageForWeb(file) : file;
+  const formData = new FormData();
+  formData.append('folder', folder);
+  formData.append('file', fileToSend);
+
+  const res = await fetch('/api/upload', {
+    method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({
-      ...data,
-      metricValue: clampText(data.metricValue, 24),
-      title: clampText(data.title, 120),
-      description: clampText(data.description, 400),
-      category: clampText(data.category, 60) || 'Milestone',
-    }),
+    body: formData,
   });
-  const saved = await parseJsonOrThrow<Achievement>(res, 'Failed to save achievement.');
-  return saved.id;
+
+  const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!res.ok || !body.url) {
+    throw new Error(body.error || `Image upload failed (HTTP ${res.status}).`);
+  }
+  return body.url;
 }
 
 const COLLECTION_ENDPOINTS: Record<string, string> = {
   committee_members: '/api/admin/committee',
-  leaders: '/api/admin/leaders',
   gallery_images: '/api/admin/gallery',
   events: '/api/admin/events',
-  achievements: '/api/admin/achievements',
   contact_messages: '/api/admin/messages',
 };
 
@@ -278,6 +347,19 @@ export async function markMessageRead(
   await parseJsonOrThrow(res, 'Failed to update message status.');
 }
 
+export async function restoreStoreFromCloudinary(
+  token: string
+): Promise<{ ok: boolean; restored: boolean; message: string }> {
+  const res = await fetch('/api/admin/store/restore-from-cloud', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJsonOrThrow<{ ok: boolean; restored: boolean; message: string }>(
+    res,
+    'Failed to restore data from Cloudinary.'
+  );
+}
+
 export async function importOrMigrateUnionStore(
   payload: { store?: unknown; migrateCurrentOnly?: boolean },
   token: string
@@ -304,4 +386,44 @@ export async function exportUnionBackup(token: string): Promise<Blob> {
     throw new Error('Failed to export backup.');
   }
   return res.blob();
+}
+
+export async function fetchSupabaseInfo(
+  token: string
+): Promise<{ status: SupabaseStatusInfo; schemaSql: string }> {
+  const res = await fetch('/api/admin/supabase/status', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJsonOrThrow<{ status: SupabaseStatusInfo; schemaSql: string }>(
+    res,
+    'Failed to load Supabase status.'
+  );
+}
+
+export async function pushDataToSupabase(
+  token: string
+): Promise<{ ok: boolean; message: string; status: SupabaseStatusInfo }> {
+  const res = await fetch('/api/admin/supabase/sync', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJsonOrThrow<{ ok: boolean; message: string; status: SupabaseStatusInfo }>(
+    res,
+    'Failed to sync data to Supabase.'
+  );
+}
+
+export async function pullDataFromSupabase(
+  token: string
+): Promise<{ ok: boolean; restored: boolean; message: string; status?: SupabaseStatusInfo }> {
+  const res = await fetch('/api/admin/supabase/pull', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJsonOrThrow<{
+    ok: boolean;
+    restored: boolean;
+    message: string;
+    status?: SupabaseStatusInfo;
+  }>(res, 'Failed to pull data from Supabase.');
 }

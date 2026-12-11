@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   Settings,
   Users,
-  Award,
   Image as ImageIcon,
   CalendarDays,
   MessageSquare,
@@ -26,6 +25,12 @@ import {
   Lock,
   Download,
   RefreshCw,
+  Camera,
+  Crown,
+  User,
+  Database,
+  Link2,
+  Check,
 } from 'lucide-react';
 import {
   fetchAllAdminData,
@@ -33,18 +38,22 @@ import {
   upsertCommitteeMember,
   upsertGalleryImage,
   upsertEvent,
-  upsertAchievement,
   removeDocument,
   markMessageRead,
+  restoreStoreFromCloudinary,
   importOrMigrateUnionStore,
   exportUnionBackup,
+  uploadUnionImage,
+  fetchSupabaseInfo,
+  pushDataToSupabase,
+  pullDataFromSupabase,
+  SupabaseStatusInfo,
 } from '@/src/lib/unionStore';
 import {
   SiteSettings,
   CommitteeMember,
   GalleryImage,
   UnionEvent,
-  Achievement,
   ContactMessage,
   SectionKey,
 } from '@/src/types/union';
@@ -58,8 +67,8 @@ type TabId =
   | 'committee'
   | 'gallery'
   | 'events'
-  | 'achievements'
   | 'messages'
+  | 'database'
   | 'admins';
 
 interface MediaAssetItem {
@@ -97,11 +106,23 @@ export function AdminDashboard({
   const [committee, setCommittee] = useState<CommitteeMember[]>([]);
   const [gallery, setGallery] = useState<GalleryImage[]>([]);
   const [events, setEvents] = useState<UnionEvent[]>([]);
-  const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAssetItem[]>([]);
   const [cloudinaryConfigured, setCloudinaryConfigured] = useState<boolean | null>(null);
   const [cloudinaryError, setCloudinaryError] = useState<string | null>(null);
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseStatusInfo | null>(null);
+  const [supabaseSchemaSql, setSupabaseSchemaSql] = useState('');
+  const [syncingSupabase, setSyncingSupabase] = useState(false);
+
+  // Quick photo & URL editing state for President & Committee
+  const [uploadingMemberId, setUploadingMemberId] = useState<string | null>(null);
+  const [editingMemberUrlId, setEditingMemberUrlId] = useState<string | null>(null);
+  const [memberUrlDraft, setMemberUrlDraft] = useState('');
+
+  // Quick photo & URL editing state for Published Gallery items
+  const [uploadingGalleryId, setUploadingGalleryId] = useState<string | null>(null);
+  const [editingGalleryUrlId, setEditingGalleryUrlId] = useState<string | null>(null);
+  const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
 
   // Batch gallery upload ref
   const batchInputRef = useRef<HTMLInputElement>(null);
@@ -165,10 +186,20 @@ export function AdminDashboard({
       setCommittee(data.committee);
       setGallery(data.gallery);
       setEvents(data.events);
-      setAchievements(data.achievements);
       setMessages(data.messages);
+      if (data.supabaseStatus) {
+        setSupabaseStatus(data.supabaseStatus);
+      }
 
-      await loadMediaLibrary();
+      await Promise.all([
+        loadMediaLibrary(),
+        fetchSupabaseInfo(adminSessionToken)
+          .then((info) => {
+            setSupabaseStatus(info.status);
+            setSupabaseSchemaSql(info.schemaSql);
+          })
+          .catch(() => undefined),
+      ]);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Unable to load admin workspace.');
     } finally {
@@ -329,6 +360,58 @@ export function AdminDashboard({
     notify('Committee member removed.');
   };
 
+  const handleQuickCommitteePhoto = async (m: CommitteeMember, file: File) => {
+    setUploadingMemberId(m.id);
+    try {
+      const url = await uploadUnionImage(file, 'committee', adminSessionToken, true);
+      const updated = { ...m, photoUrl: url };
+      setCommittee((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
+      await upsertCommitteeMember(m.id, updated, adminSessionToken);
+      await loadMediaLibrary();
+      notify(`Updated photo for ${m.fullName}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update member photo.');
+    } finally {
+      setUploadingMemberId(null);
+    }
+  };
+
+  const handleRemoveCommitteePhoto = async (m: CommitteeMember) => {
+    setUploadingMemberId(m.id);
+    try {
+      const updated = { ...m, photoUrl: '' };
+      setCommittee((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
+      await upsertCommitteeMember(m.id, updated, adminSessionToken);
+      setEditingMemberUrlId(null);
+      notify(`Removed photo for ${m.fullName}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to remove member photo.');
+    } finally {
+      setUploadingMemberId(null);
+    }
+  };
+
+  const handleSaveCommitteePhotoUrl = async (m: CommitteeMember) => {
+    const trimmed = memberUrlDraft.trim();
+    const clean = trimmed ? sanitizeUrl(trimmed) : '';
+    if (trimmed && !clean) {
+      notify('Enter a valid image URL starting with https://, http://, or /.');
+      return;
+    }
+    setUploadingMemberId(m.id);
+    try {
+      const updated = { ...m, photoUrl: clean };
+      setCommittee((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
+      await upsertCommitteeMember(m.id, updated, adminSessionToken);
+      setEditingMemberUrlId(null);
+      notify(clean ? `Updated photo link for ${m.fullName}.` : `Cleared photo link for ${m.fullName}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update member photo link.');
+    } finally {
+      setUploadingMemberId(null);
+    }
+  };
+
   // --- GALLERY & MULTI-UPLOAD ---
   const [newPhoto, setNewPhoto] = useState({
     title: '',
@@ -438,7 +521,45 @@ export function AdminDashboard({
   const handleDeleteGallery = async (id: string) => {
     await removeDocument('gallery_images', id, adminSessionToken);
     setGallery(gallery.filter((g) => g.id !== id));
+    if (editingGalleryUrlId === id) setEditingGalleryUrlId(null);
     notify('Gallery photo removed.');
+  };
+
+  const handleQuickGalleryPhoto = async (img: GalleryImage, file: File) => {
+    setUploadingGalleryId(img.id);
+    try {
+      const url = await uploadUnionImage(file, 'gallery', adminSessionToken, true);
+      const updated = { ...img, imageUrl: url };
+      setGallery((prev) => prev.map((x) => (x.id === img.id ? updated : x)));
+      await upsertGalleryImage(img.id, updated, adminSessionToken);
+      await loadMediaLibrary();
+      notify(`Updated photo for "${img.title}".`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to replace gallery photo.');
+    } finally {
+      setUploadingGalleryId(null);
+    }
+  };
+
+  const handleSaveGalleryPhotoUrl = async (img: GalleryImage) => {
+    const trimmed = galleryUrlDraft.trim();
+    const clean = sanitizeUrl(trimmed);
+    if (!clean) {
+      notify('Enter a valid image URL starting with https://, http://, or /.');
+      return;
+    }
+    setUploadingGalleryId(img.id);
+    try {
+      const updated = { ...img, imageUrl: clean };
+      setGallery((prev) => prev.map((x) => (x.id === img.id ? updated : x)));
+      await upsertGalleryImage(img.id, updated, adminSessionToken);
+      setEditingGalleryUrlId(null);
+      notify(`Updated image link for "${img.title}".`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update gallery image link.');
+    } finally {
+      setUploadingGalleryId(null);
+    }
   };
 
   const handleDeleteMediaFile = async (asset: MediaAssetItem) => {
@@ -479,6 +600,21 @@ export function AdminDashboard({
       notify('Backup JSON downloaded.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to export backup.');
+    }
+  };
+
+  const handleRestoreFromCloud = async () => {
+    setSyncingBackup(true);
+    try {
+      const res = await restoreStoreFromCloudinary(adminSessionToken);
+      if (res.restored) {
+        await loadAll();
+      }
+      notify(res.message);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to restore from Cloudinary.');
+    } finally {
+      setSyncingBackup(false);
     }
   };
 
@@ -581,54 +717,6 @@ export function AdminDashboard({
     notify('Event deleted.');
   };
 
-  // --- ACHIEVEMENTS ---
-  const [newAch, setNewAch] = useState({
-    metricValue: '',
-    title: '',
-    description: '',
-    category: 'Milestone',
-    displayOrder: 1,
-    isPublished: true,
-  });
-
-  const handleAddAchievement = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const id = await upsertAchievement(
-        null,
-        {
-          ...newAch,
-          displayOrder: achievements.length + 1,
-        },
-        adminSessionToken
-      );
-      setAchievements([
-        ...achievements,
-        { id, ...newAch, displayOrder: achievements.length + 1 },
-      ]);
-      setNewAch({
-        metricValue: '',
-        title: '',
-        description: '',
-        category: 'Milestone',
-        displayOrder: achievements.length + 2,
-        isPublished: true,
-      });
-      notify('Achievement added.');
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to add achievement.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteAchievement = async (id: string) => {
-    await removeDocument('achievements', id, adminSessionToken);
-    setAchievements(achievements.filter((a) => a.id !== id));
-    notify('Achievement removed.');
-  };
-
   const unreadMessages = messages.filter((m) => !m.isRead).length;
   const qLower = searchQuery.toLowerCase();
 
@@ -638,8 +726,8 @@ export function AdminDashboard({
     { id: 'committee', label: 'President & Committee', icon: Users },
     { id: 'gallery', label: 'Media & Gallery', icon: ImageIcon },
     { id: 'events', label: 'Events', icon: CalendarDays },
-    { id: 'achievements', label: 'Achievements', icon: Award },
     { id: 'messages', label: `Messages (${unreadMessages})`, icon: MessageSquare },
+    { id: 'database', label: 'Supabase Database', icon: Database },
     { id: 'admins', label: 'Admin Password', icon: ShieldCheck },
   ];
 
@@ -781,12 +869,12 @@ export function AdminDashboard({
               {/* 1. OVERVIEW */}
               {tab === 'overview' && (
                 <div className="space-y-8 max-w-6xl">
-                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     {[
                       { label: 'Committee Members', value: committee.length },
-                      { label: 'Achievements', value: achievements.length },
                       { label: 'Gallery Images', value: gallery.length },
                       { label: 'Total Events', value: events.length },
+                      { label: 'Unread Messages', value: unreadMessages },
                     ].map((stat) => (
                       <div key={stat.label} className="glass-panel rounded-2xl p-5">
                         <p className="text-xs text-[#BDBDBD]">{stat.label}</p>
@@ -870,6 +958,24 @@ export function AdminDashboard({
                               : cloudinaryError
                               ? 'Credential Mismatch'
                               : 'Setup Required'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Database (Supabase)</span>
+                          <span
+                            className={`font-semibold ${
+                              supabaseStatus?.tablesReady && supabaseStatus?.hasSecretKey
+                                ? 'text-[#51C4E5]'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            {!supabaseStatus?.configured
+                              ? 'Not Configured'
+                              : !supabaseStatus.tablesReady
+                              ? 'Run SQL Schema'
+                              : !supabaseStatus.hasSecretKey
+                              ? 'Read-Only (Add Secret Key)'
+                              : 'Connected & Synced'}
                           </span>
                         </div>
                         <div className="flex justify-between">
@@ -1273,6 +1379,7 @@ export function AdminDashboard({
                     <MediaUploader
                       label="Member Photograph"
                       folder="committee"
+                      autoUpload
                       currentUrl={newMember.photoUrl}
                       adminSessionToken={adminSessionToken}
                       onUploaded={(url) => setNewMember({ ...newMember, photoUrl: url })}
@@ -1287,131 +1394,267 @@ export function AdminDashboard({
                   </form>
 
                   <div className="space-y-4">
-                    {committee
+                    {[...committee]
+                      .sort(
+                        (a, b) =>
+                          Number(b.isPresident) - Number(a.isPresident) ||
+                          (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
+                      )
                       .filter(
                         (c) =>
                           c.fullName.toLowerCase().includes(qLower) ||
                           c.position.toLowerCase().includes(qLower)
                       )
-                      .map((m) => (
-                        <div key={m.id} className="glass-panel rounded-2xl p-5 space-y-4">
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <input
-                              value={m.fullName}
-                              onChange={(e) =>
-                                setCommittee(
-                                  committee.map((x) =>
-                                    x.id === m.id ? { ...x, fullName: e.target.value } : x
-                                  )
-                                )
-                              }
-                              className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
-                            />
-                            <input
-                              value={m.position}
-                              onChange={(e) =>
-                                setCommittee(
-                                  committee.map((x) =>
-                                    x.id === m.id ? { ...x, position: e.target.value } : x
-                                  )
-                                )
-                              }
-                              className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
-                            />
-                            <input
-                              type="number"
-                              min={0}
-                              value={m.displayOrder}
-                              onChange={(e) =>
-                                setCommittee(
-                                  committee.map((x) =>
-                                    x.id === m.id
-                                      ? { ...x, displayOrder: Number(e.target.value) || 0 }
-                                      : x
-                                  )
-                                )
-                              }
-                              className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm font-mono-tabular"
-                              title="Display Order"
-                            />
-                          </div>
+                      .map((m) => {
+                        const memberPhoto = sanitizeUrl(m.photoUrl);
+                        const isUploadingThis = uploadingMemberId === m.id;
 
-                          <div className="flex flex-wrap gap-5 text-xs">
-                            <label className="flex items-center gap-2 cursor-pointer">
+                        return (
+                          <div
+                            key={m.id}
+                            className={`glass-panel rounded-2xl p-5 space-y-4 ${
+                              m.isPresident ? 'border-[#51C4E5]/40' : ''
+                            }`}
+                          >
+                            {/* Instant Quick Photo & URL Update Bar */}
+                            <div className="rounded-xl border border-white/10 bg-[#071124]/80 p-4 space-y-3">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="flex items-center gap-4 min-w-0">
+                                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#112445] flex items-center justify-center">
+                                    {memberPhoto ? (
+                                      <img
+                                        src={memberPhoto}
+                                        alt={m.fullName}
+                                        referrerPolicy="no-referrer"
+                                        className="h-full w-full object-cover object-top"
+                                      />
+                                    ) : (
+                                      <User className="h-8 w-8 text-[#51C4E5]/50" />
+                                    )}
+                                    {isUploadingThis && (
+                                      <div className="absolute inset-0 flex items-center justify-center bg-[#071124]/75">
+                                        <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="text-sm font-bold text-white truncate">
+                                        {m.fullName}
+                                      </p>
+                                      {m.isPresident && (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#51C4E5]">
+                                          <Crown className="h-3.5 w-3.5" /> President
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-[#A9B1BC] truncate">{m.position}</p>
+                                    <p className="text-[11px] text-[#51C4E5]/80">
+                                      Upload photo or edit image URL — saves immediately
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <label className="inline-flex items-center gap-2 rounded-lg bg-saath-gradient px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer transition whitespace-nowrap">
+                                    {isUploadingThis ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <Camera className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>{memberPhoto ? 'Change Photo' : 'Upload Photo'}</span>
+                                    <input
+                                      type="file"
+                                      accept=".jpg,.jpeg,.png,.webp"
+                                      disabled={isUploadingThis}
+                                      className="sr-only"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        e.target.value = '';
+                                        if (file) void handleQuickCommitteePhoto(m, file);
+                                      }}
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    disabled={isUploadingThis}
+                                    onClick={() => {
+                                      if (editingMemberUrlId === m.id) {
+                                        setEditingMemberUrlId(null);
+                                      } else {
+                                        setEditingMemberUrlId(m.id);
+                                        setMemberUrlDraft(m.photoUrl || '');
+                                      }
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap ${
+                                      editingMemberUrlId === m.id
+                                        ? 'border-[#51C4E5] bg-[#327DBB]/25 text-[#51C4E5]'
+                                        : 'border-white/15 bg-[#303030]/40 text-white hover:border-[#51C4E5]'
+                                    }`}
+                                  >
+                                    <Link2 className="h-3.5 w-3.5 text-[#51C4E5]" />
+                                    {editingMemberUrlId === m.id ? 'Close URL' : 'Edit URL'}
+                                  </button>
+
+                                  {memberPhoto && (
+                                    <button
+                                      type="button"
+                                      disabled={isUploadingThis}
+                                      onClick={() => void handleRemoveCommitteePhoto(m)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-red-500/25 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/10 transition whitespace-nowrap"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {editingMemberUrlId === m.id && (
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-white/10">
+                                  <input
+                                    type="text"
+                                    value={memberUrlDraft}
+                                    onChange={(e) => setMemberUrlDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void handleSaveCommitteePhotoUrl(m);
+                                      }
+                                    }}
+                                    placeholder="https://... or /assets/..."
+                                    maxLength={500}
+                                    className="flex-1 min-w-0 rounded-lg border border-white/15 bg-[#050C1B] px-3 py-2 text-xs text-white placeholder-[#BDBDBD]/40 focus:border-[#51C4E5] focus:outline-none"
+                                  />
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={isUploadingThis}
+                                      onClick={() => void handleSaveCommitteePhotoUrl(m)}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-saath-gradient px-3 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition whitespace-nowrap"
+                                    >
+                                      <Check className="h-3.5 w-3.5" /> Save Link
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingMemberUrlId(null)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-2 text-xs text-[#BDBDBD] hover:text-white transition"
+                                      aria-label="Cancel photo URL edit"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                               <input
-                                type="checkbox"
-                                checked={m.isPresident}
+                                value={m.fullName}
                                 onChange={(e) =>
                                   setCommittee(
                                     committee.map((x) =>
-                                      x.id === m.id ? { ...x, isPresident: e.target.checked } : x
+                                      x.id === m.id ? { ...x, fullName: e.target.value } : x
                                     )
                                   )
                                 }
-                                className="accent-[#51C4E5]"
+                                className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
                               />
-                              President Spotlight
-                            </label>
-                            <label className="flex items-center gap-2 cursor-pointer">
                               <input
-                                type="checkbox"
-                                checked={m.isPublished}
+                                value={m.position}
                                 onChange={(e) =>
                                   setCommittee(
                                     committee.map((x) =>
-                                      x.id === m.id ? { ...x, isPublished: e.target.checked } : x
+                                      x.id === m.id ? { ...x, position: e.target.value } : x
                                     )
                                   )
                                 }
-                                className="accent-[#51C4E5]"
+                                className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
                               />
-                              Published
-                            </label>
-                          </div>
+                              <input
+                                type="number"
+                                min={0}
+                                value={m.displayOrder}
+                                onChange={(e) =>
+                                  setCommittee(
+                                    committee.map((x) =>
+                                      x.id === m.id
+                                        ? { ...x, displayOrder: Number(e.target.value) || 0 }
+                                        : x
+                                    )
+                                  )
+                                }
+                                className="rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm font-mono-tabular"
+                                title="Display Order"
+                              />
+                            </div>
 
-                          <textarea
-                            rows={2}
-                            value={m.biography}
-                            onChange={(e) =>
-                              setCommittee(
-                                committee.map((x) =>
-                                  x.id === m.id ? { ...x, biography: e.target.value } : x
+                            <div className="flex flex-wrap gap-5 text-xs">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={m.isPresident}
+                                  onChange={(e) =>
+                                    setCommittee(
+                                      committee.map((x) =>
+                                        x.id === m.id ? { ...x, isPresident: e.target.checked } : x
+                                      )
+                                    )
+                                  }
+                                  className="accent-[#51C4E5]"
+                                />
+                                President Spotlight
+                              </label>
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={m.isPublished}
+                                  onChange={(e) =>
+                                    setCommittee(
+                                      committee.map((x) =>
+                                        x.id === m.id ? { ...x, isPublished: e.target.checked } : x
+                                      )
+                                    )
+                                  }
+                                  className="accent-[#51C4E5]"
+                                />
+                                Published
+                              </label>
+                            </div>
+
+                            <textarea
+                              rows={2}
+                              value={m.biography}
+                              onChange={(e) =>
+                                setCommittee(
+                                  committee.map((x) =>
+                                    x.id === m.id ? { ...x, biography: e.target.value } : x
+                                  )
                                 )
-                              )
-                            }
-                            className="w-full rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
-                          />
+                              }
+                              className="w-full rounded-xl border border-white/10 bg-[#071124] p-2.5 text-sm"
+                            />
 
-                          <MediaUploader
-                            label="Profile Photo"
-                            folder="committee"
-                            currentUrl={m.photoUrl}
-                            adminSessionToken={adminSessionToken}
-                            onUploaded={(url) =>
-                              setCommittee(
-                                committee.map((x) => (x.id === m.id ? { ...x, photoUrl: url } : x))
-                              )
-                            }
-                          />
-
-                          <div className="flex items-center justify-between pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleSaveMember(m)}
-                              className="rounded-xl bg-[#327DBB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#51C4E5] transition"
-                            >
-                              Save Changes
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMember(m.id)}
-                              className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
-                            >
-                              <Trash2 className="h-4 w-4" /> Delete
-                            </button>
+                            <div className="flex items-center justify-between pt-1">
+                              <button
+                                type="button"
+                                onClick={() => handleSaveMember(m)}
+                                className="rounded-xl bg-[#327DBB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#51C4E5] transition"
+                              >
+                                Save Details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMember(m.id)}
+                                className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300"
+                              >
+                                <Trash2 className="h-4 w-4" /> Delete
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                   </div>
                 </div>
               )}
@@ -1520,29 +1763,120 @@ export function AdminDashboard({
                             g.title.toLowerCase().includes(qLower) ||
                             g.category.toLowerCase().includes(qLower)
                         )
-                        .map((img) => (
-                          <div key={img.id} className="glass-panel overflow-hidden rounded-2xl">
-                            <img
-                              src={sanitizeUrl(img.imageUrl)}
-                              alt={img.title}
-                              referrerPolicy="no-referrer"
-                              className="h-40 w-full object-cover"
-                            />
-                            <div className="flex items-center justify-between gap-3 p-4 text-xs">
-                              <div className="min-w-0">
-                                <p className="font-bold text-white truncate">{img.title}</p>
-                                <p className="text-[#51C4E5]">{img.category}</p>
+                        .map((img) => {
+                          const isBusy = uploadingGalleryId === img.id;
+                          const isEditingUrl = editingGalleryUrlId === img.id;
+                          return (
+                            <div key={img.id} className="glass-panel overflow-hidden rounded-2xl flex flex-col">
+                              <div className="relative h-40 w-full bg-[#071124]">
+                                <img
+                                  src={sanitizeUrl(img.imageUrl)}
+                                  alt={img.title}
+                                  referrerPolicy="no-referrer"
+                                  className="h-40 w-full object-cover"
+                                />
+                                {isBusy && (
+                                  <div className="absolute inset-0 flex items-center justify-center bg-[#071124]/75">
+                                    <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
+                                  </div>
+                                )}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteGallery(img.id)}
-                                className="rounded-lg p-1.5 text-red-400 hover:bg-red-500/10 shrink-0"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
+                              <div className="p-4 text-xs space-y-3 flex-1 flex flex-col justify-between">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-white truncate">{img.title}</p>
+                                    <p className="text-[#51C4E5]">{img.category}</p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleDeleteGallery(img.id)}
+                                    className="rounded-lg p-1.5 text-red-400 hover:bg-red-500/10 shrink-0"
+                                    aria-label={`Delete ${img.title}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#071124] px-2.5 py-1.5 text-[11px] font-medium text-white hover:border-[#51C4E5] cursor-pointer transition whitespace-nowrap">
+                                    <Camera className="h-3.5 w-3.5 text-[#51C4E5]" />
+                                    <span>Upload</span>
+                                    <input
+                                      type="file"
+                                      accept=".jpg,.jpeg,.png,.webp"
+                                      disabled={isBusy}
+                                      className="sr-only"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        e.target.value = '';
+                                        if (file) void handleQuickGalleryPhoto(img, file);
+                                      }}
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      if (isEditingUrl) {
+                                        setEditingGalleryUrlId(null);
+                                      } else {
+                                        setEditingGalleryUrlId(img.id);
+                                        setGalleryUrlDraft(img.imageUrl || '');
+                                      }
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition whitespace-nowrap ${
+                                      isEditingUrl
+                                        ? 'border-[#51C4E5] bg-[#327DBB]/25 text-[#51C4E5]'
+                                        : 'border-white/15 bg-[#071124] text-white hover:border-[#51C4E5]'
+                                    }`}
+                                  >
+                                    <Link2 className="h-3.5 w-3.5 text-[#51C4E5]" />
+                                    <span>{isEditingUrl ? 'Close URL' : 'Edit URL'}</span>
+                                  </button>
+                                </div>
+
+                                {isEditingUrl && (
+                                  <div className="space-y-2 pt-2 border-t border-white/10">
+                                    <input
+                                      type="text"
+                                      value={galleryUrlDraft}
+                                      onChange={(e) => setGalleryUrlDraft(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          void handleSaveGalleryPhotoUrl(img);
+                                        }
+                                      }}
+                                      placeholder="https://... or /assets/..."
+                                      maxLength={500}
+                                      className="w-full rounded-lg border border-white/15 bg-[#050C1B] px-2.5 py-1.5 text-[11px] text-white placeholder-[#BDBDBD]/40 focus:border-[#51C4E5] focus:outline-none"
+                                    />
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleSaveGalleryPhotoUrl(img)}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-saath-gradient px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                                      >
+                                        <Check className="h-3 w-3" /> Save Link
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingGalleryUrlId(null)}
+                                        className="inline-flex items-center rounded-lg border border-white/15 px-2 py-1.5 text-[11px] text-[#BDBDBD] hover:text-white"
+                                        aria-label="Cancel gallery URL edit"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                     </div>
                   </div>
 
@@ -1578,6 +1912,15 @@ export function AdminDashboard({
                           className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/90 hover:border-[#51C4E5] disabled:opacity-50"
                         >
                           <UploadCloud className="h-3.5 w-3.5" /> Import JSON
+                        </button>
+                        <button
+                          type="button"
+                          disabled={syncingBackup || cloudinaryConfigured === false}
+                          onClick={handleRestoreFromCloud}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/90 hover:border-[#51C4E5] disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 ${syncingBackup ? 'animate-spin' : ''}`} />
+                          Restore from Cloud
                         </button>
                         <button
                           type="button"
@@ -1664,7 +2007,7 @@ export function AdminDashboard({
                 </div>
               )}
 
-              {/* 6. EVENTS */}
+              {/* 5. EVENTS */}
               {tab === 'events' && (
                 <div className="space-y-6 max-w-4xl">
                   <form onSubmit={handleAddEvent} className="glass-panel rounded-2xl p-6 space-y-4">
@@ -1834,77 +2177,7 @@ export function AdminDashboard({
                 </div>
               )}
 
-              {/* 7. ACHIEVEMENTS */}
-              {tab === 'achievements' && (
-                <div className="space-y-6 max-w-4xl">
-                  <form
-                    onSubmit={handleAddAchievement}
-                    className="glass-panel rounded-2xl p-6 space-y-4"
-                  >
-                    <h2 className="text-base font-bold text-[#51C4E5]">
-                      Add Achievement / Metric Card
-                    </h2>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <input
-                        required
-                        maxLength={24}
-                        placeholder="Metric Value (e.g., 100%, 15+)"
-                        value={newAch.metricValue}
-                        onChange={(e) => setNewAch({ ...newAch, metricValue: e.target.value })}
-                        className="rounded-xl border border-white/10 bg-[#071124] p-3 text-sm font-mono-tabular"
-                      />
-                      <input
-                        required
-                        maxLength={120}
-                        placeholder="Title"
-                        value={newAch.title}
-                        onChange={(e) => setNewAch({ ...newAch, title: e.target.value })}
-                        className="rounded-xl border border-white/10 bg-[#071124] p-3 text-sm"
-                      />
-                    </div>
-                    <input
-                      maxLength={400}
-                      placeholder="Short Description"
-                      value={newAch.description}
-                      onChange={(e) => setNewAch({ ...newAch, description: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-[#071124] p-3 text-sm"
-                    />
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="inline-flex items-center gap-2 rounded-xl bg-saath-gradient px-5 py-2.5 text-xs font-semibold text-white"
-                    >
-                      <Plus className="h-4 w-4" /> Add Achievement
-                    </button>
-                  </form>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {achievements.map((a) => (
-                      <div
-                        key={a.id}
-                        className="glass-panel flex items-start justify-between gap-4 rounded-2xl p-5"
-                      >
-                        <div>
-                          <p className="font-mono-tabular text-2xl font-bold text-[#51C4E5]">
-                            {a.metricValue}
-                          </p>
-                          <p className="mt-1 text-sm font-bold text-white">{a.title}</p>
-                          <p className="mt-1 text-xs text-[#BDBDBD]">{a.description}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAchievement(a.id)}
-                          className="text-red-400 hover:text-red-300"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 8. MESSAGES */}
+              {/* 6. MESSAGES */}
               {tab === 'messages' && (
                 <div className="space-y-4 max-w-4xl">
                   {messages.length === 0 ? (
@@ -1968,6 +2241,181 @@ export function AdminDashboard({
                         </div>
                       ))
                   )}
+                </div>
+              )}
+
+              {/* 8. SUPABASE DATABASE MANAGEMENT */}
+              {tab === 'database' && (
+                <div className="space-y-6 max-w-4xl">
+                  <div className="glass-panel rounded-2xl p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-bold text-[#51C4E5] flex items-center gap-2">
+                          <Database className="h-4 w-4" />
+                          Supabase Database Management
+                        </h2>
+                        <p className="text-xs text-[#BDBDBD] mt-1">
+                          Used for structured database management only (settings, committee, events, gallery records, and inbox messages). Image uploads continue to use Cloudinary.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={syncingSupabase}
+                        onClick={async () => {
+                          setSyncingSupabase(true);
+                          try {
+                            const info = await fetchSupabaseInfo(adminSessionToken);
+                            setSupabaseStatus(info.status);
+                            setSupabaseSchemaSql(info.schemaSql);
+                            notify('Refreshed Supabase connection status.');
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Status check failed.');
+                          } finally {
+                            setSyncingSupabase(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white hover:border-[#51C4E5]"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${syncingSupabase ? 'animate-spin' : ''}`} />
+                        Refresh Status
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+                      <div className="rounded-xl border border-white/10 bg-[#071124] p-4 space-y-1">
+                        <p className="text-[#BDBDBD]">Project URL</p>
+                        <p className="font-mono-tabular font-semibold text-white truncate">
+                          {supabaseStatus?.projectUrl || 'Not configured'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-[#071124] p-4 space-y-1">
+                        <p className="text-[#BDBDBD]">Database Tables</p>
+                        <p
+                          className={`font-semibold ${
+                            supabaseStatus?.tablesReady ? 'text-[#51C4E5]' : 'text-amber-300'
+                          }`}
+                        >
+                          {supabaseStatus?.tablesReady ? 'Tables Ready' : 'SQL Setup Needed'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-[#071124] p-4 space-y-1">
+                        <p className="text-[#BDBDBD]">Write Access Key</p>
+                        <p
+                          className={`font-semibold ${
+                            supabaseStatus?.hasSecretKey ? 'text-[#51C4E5]' : 'text-amber-300'
+                          }`}
+                        >
+                          {supabaseStatus?.hasSecretKey
+                            ? 'Secret Key Connected'
+                            : 'Add SUPABASE_SECRET_KEY'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {supabaseStatus?.tablesReady && (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">
+                        {[
+                          { label: 'Settings', count: supabaseStatus.rowCounts.siteSettings },
+                          { label: 'Committee', count: supabaseStatus.rowCounts.committee },
+                          { label: 'Gallery', count: supabaseStatus.rowCounts.gallery },
+                          { label: 'Events', count: supabaseStatus.rowCounts.events },
+                          {
+                            label: 'Messages',
+                            count: supabaseStatus.rowCounts.messages ?? 'Private',
+                          },
+                        ].map((row) => (
+                          <div
+                            key={row.label}
+                            className="rounded-xl border border-white/10 bg-[#071124]/80 p-3 text-center"
+                          >
+                            <p className="text-[11px] text-[#BDBDBD]">{row.label}</p>
+                            <p className="mt-1 font-mono-tabular text-base font-bold text-[#51C4E5]">
+                              {row.count}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={syncingSupabase || !supabaseStatus?.tablesReady || !supabaseStatus?.hasSecretKey}
+                        onClick={async () => {
+                          setSyncingSupabase(true);
+                          try {
+                            const res = await pushDataToSupabase(adminSessionToken);
+                            setSupabaseStatus(res.status);
+                            notify(res.message);
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Sync failed.');
+                          } finally {
+                            setSyncingSupabase(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-saath-gradient px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        <UploadCloud className="h-4 w-4" />
+                        Push Website Data to Supabase
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={syncingSupabase || !supabaseStatus?.tablesReady}
+                        onClick={async () => {
+                          setSyncingSupabase(true);
+                          try {
+                            const res = await pullDataFromSupabase(adminSessionToken);
+                            if (res.status) setSupabaseStatus(res.status);
+                            if (res.restored) await loadAll();
+                            notify(res.message);
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Pull failed.');
+                          } finally {
+                            setSyncingSupabase(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#071124] px-4 py-2.5 text-xs font-semibold text-white hover:border-[#51C4E5] disabled:opacity-50"
+                      >
+                        <Download className="h-4 w-4 text-[#51C4E5]" />
+                        Pull Records from Supabase
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Step-by-step SQL Schema & Secret Key Setup */}
+                  <div className="glass-panel rounded-2xl p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-white">
+                        One-Time Supabase Table Setup
+                      </h3>
+                      {supabaseSchemaSql && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(supabaseSchemaSql);
+                            notify('Copied Supabase SQL schema to clipboard.');
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#51C4E5]/40 bg-[#327DBB]/20 px-3 py-1.5 text-xs font-semibold text-[#51C4E5] hover:bg-[#327DBB]/35"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Copy SQL Schema
+                        </button>
+                      )}
+                    </div>
+                    <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#BDBDBD] leading-relaxed">
+                      <li>
+                        Open your Supabase Dashboard → <strong className="text-white">SQL Editor</strong>, paste the schema below, and click <strong className="text-white">Run</strong>.
+                      </li>
+                      <li>
+                        In Supabase Dashboard → <strong className="text-white">Project Settings → API Keys</strong>, copy your <strong className="text-white">Secret key</strong> and add it as <code className="text-white">SUPABASE_SECRET_KEY</code> in AI Studio <strong className="text-white">Settings → Secrets</strong> so admin edits and private contact inbox records sync directly with Supabase.
+                      </li>
+                    </ol>
+                    {supabaseSchemaSql && (
+                      <pre className="max-h-64 overflow-auto rounded-xl border border-white/10 bg-[#071124] p-4 text-[11px] leading-relaxed text-[#A9B1BC] font-mono-tabular">
+                        {supabaseSchemaSql}
+                      </pre>
+                    )}
+                  </div>
                 </div>
               )}
 

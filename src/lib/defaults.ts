@@ -1,16 +1,13 @@
 import {
   SiteSettings,
   CommitteeMember,
-  Leader,
   GalleryImage,
   UnionEvent,
-  Achievement,
   SectionKey,
 } from '../types/union';
 
 export const DEFAULT_SECTION_ORDER: SectionKey[] = [
   'hero',
-  'achievements',
   'about',
   'committee',
   'leaders',
@@ -21,7 +18,6 @@ export const DEFAULT_SECTION_ORDER: SectionKey[] = [
 
 export const DEFAULT_SECTION_VISIBILITY: Record<SectionKey, boolean> = {
   hero: true,
-  achievements: true,
   about: true,
   committee: true,
   leaders: true,
@@ -38,7 +34,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroBadgeTitle: "Islamic Da'wa Academy",
   heroBadgeSubtitle: "Union under SA'ADA",
   heroBgImage: '/assets/aistudio/ZAAD_UNIONingrutaion_36fd60a2.png',
-  logoUrl: '',
+  logoUrl: '/src/assets/images/zaad-emblem.png',
   aboutHistory:
     "Established under SA'ADA at Islamic Da'wa Academy, ZAAD (Zeal for Academic Advancement of Da'wa) unites students in cultivating academic depth, constructive dialogue, and dedicated service.",
   aboutVision:
@@ -47,7 +43,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     "To foster scholarly inquiry, organize impactful academic and cultural forums under SA'ADA, and support every student's intellectual and spiritual growth.",
   aboutValues:
     "Sincerity, Academic Excellence, Scholarly Brotherhood, Service, and Integrity.",
-  aboutImage: '/src/assets/images/about_union_collab_1795580680023.jpg',
+  aboutImage: '/src/assets/images/zaad-logo-full.png',
   contactEmail: 'contact@zaad-saada.org',
   institutionInfo: "SA'ADA · Islamic Da'wa Academy",
   socialLinks: {
@@ -59,45 +55,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   sectionOrder: DEFAULT_SECTION_ORDER,
   sectionVisibility: DEFAULT_SECTION_VISIBILITY,
 };
-
-export const DEFAULT_ACHIEVEMENTS: Achievement[] = [
-  {
-    id: 'ach-1',
-    metricValue: '100%',
-    title: 'Student Representation',
-    description: "Active representation across all classes and wings under SA'ADA.",
-    category: 'Governance',
-    displayOrder: 1,
-    isPublished: true,
-  },
-  {
-    id: 'ach-2',
-    metricValue: '12+',
-    title: 'Academic Circles',
-    description: 'Study circles, research seminars, and scholarly mentorship sessions.',
-    category: 'Academics',
-    displayOrder: 2,
-    isPublished: true,
-  },
-  {
-    id: 'ach-3',
-    metricValue: '08+',
-    title: "Da'wa & Literary Programs",
-    description: 'Oratory platforms, literary showcases, and community outreach drives.',
-    category: "Da'wa & Culture",
-    displayOrder: 3,
-    isPublished: true,
-  },
-  {
-    id: 'ach-4',
-    metricValue: '24/7',
-    title: 'Student Welfare Desk',
-    description: 'Dedicated peer support connecting academy students with union leadership.',
-    category: 'Welfare',
-    displayOrder: 4,
-    isPublished: true,
-  },
-];
 
 export const DEFAULT_COMMITTEE: CommitteeMember[] = [
   {
@@ -158,42 +115,6 @@ export const DEFAULT_COMMITTEE: CommitteeMember[] = [
     photoUrl: '',
     socialLinks: {},
     displayOrder: 5,
-    isPublished: true,
-  },
-];
-
-export const DEFAULT_LEADERS: Leader[] = [
-  {
-    id: 'leader-1',
-    fullName: 'Academic Wing Convener',
-    position: 'Academic Secretary',
-    departmentClass: "Academic Wing · Islamic Da'wa Academy",
-    description: 'Coordinates study circles, scholarly workshops, and academic mentorship for students.',
-    photoUrl: '',
-    socialLinks: {},
-    displayOrder: 1,
-    isPublished: true,
-  },
-  {
-    id: 'leader-2',
-    fullName: "Da'wa & Literary Convener",
-    position: "Da'wa & Literary Secretary",
-    departmentClass: "Da'wa Wing · SA'ADA",
-    description: 'Organizes oratory forums, Islamic discourse sessions, and literary publications.',
-    photoUrl: '',
-    socialLinks: {},
-    displayOrder: 2,
-    isPublished: true,
-  },
-  {
-    id: 'leader-3',
-    fullName: 'Cultural & Welfare Lead',
-    position: 'Welfare & Cultural Coordinator',
-    departmentClass: "Campus Life · Islamic Da'wa Academy",
-    description: 'Leads student welfare initiatives, campus programs, and community engagement.',
-    photoUrl: '',
-    socialLinks: {},
-    displayOrder: 3,
     isPublished: true,
   },
 ];
@@ -281,27 +202,6 @@ export const LEGACY_SAATH_SETTINGS: Partial<Record<keyof SiteSettings, string[]>
   institutionInfo: ['Campus / Institution Name (Editable in Admin Dashboard)'],
 };
 
-export const LEGACY_ACHIEVEMENTS_BY_ID: Record<
-  string,
-  Partial<Record<'title' | 'description' | 'category', string>>
-> = {
-  'ach-1': {
-    description: 'Open representation for every wing and class representative.',
-  },
-  'ach-2': {
-    title: 'Academic Forums',
-    description: 'Peer mentoring circles, seminars, and skill-building workshops.',
-  },
-  'ach-3': {
-    title: 'Cultural Initiatives',
-    description: 'Annual union gatherings, arts showcases, and community drives.',
-    category: 'Culture',
-  },
-  'ach-4': {
-    description: 'Responsive support channel connecting students with leadership.',
-  },
-};
-
 export const LEGACY_COMMITTEE_BY_ID: Record<
   string,
   Partial<Record<'fullName' | 'biography', string>>
@@ -330,29 +230,6 @@ export const LEGACY_COMMITTEE_BY_ID: Record<
     fullName: 'Treasurer (Editable)',
     biography:
       'Stewards union budgets, event allocations, and transparent financial reporting for all activities.',
-  },
-};
-
-export const LEGACY_LEADERS_BY_ID: Record<
-  string,
-  Partial<Record<'fullName' | 'position' | 'departmentClass' | 'description', string>>
-> = {
-  'leader-1': {
-    fullName: 'Academic Wing Coordinator (Editable)',
-    departmentClass: 'Class / Wing Placeholder',
-    description: 'Organizes peer study circles, resource libraries, and academic mentorship.',
-  },
-  'leader-2': {
-    fullName: 'Cultural Wing Coordinator (Editable)',
-    position: 'Cultural Secretary',
-    departmentClass: 'Class / Wing Placeholder',
-    description: 'Curates student arts, literary meets, and campus cultural celebrations.',
-  },
-  'leader-3': {
-    fullName: 'Sports & Wellness Lead (Editable)',
-    position: 'Sports Coordinator',
-    departmentClass: 'Class / Wing Placeholder',
-    description: 'Leads intramural tournaments, athletic training, and student wellness drives.',
   },
 };
 

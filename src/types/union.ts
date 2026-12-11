@@ -1,6 +1,5 @@
 export type SectionKey =
   | 'hero'
-  | 'achievements'
   | 'about'
   | 'committee'
   | 'leaders'
@@ -50,20 +49,6 @@ export interface CommitteeMember {
   updatedAt?: string;
 }
 
-export interface Leader {
-  id: string;
-  fullName: string;
-  position: string;
-  departmentClass: string;
-  description: string;
-  photoUrl: string;
-  socialLinks: SocialLinks;
-  displayOrder: number;
-  isPublished: boolean;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
 export interface GalleryImage {
   id: string;
   title: string;
@@ -86,17 +71,6 @@ export interface UnionEvent {
   isPublished: boolean;
   createdAt?: string;
   updatedAt?: string;
-}
-
-export interface Achievement {
-  id: string;
-  metricValue: string;
-  title: string;
-  description: string;
-  category: string;
-  displayOrder: number;
-  isPublished: boolean;
-  createdAt?: string;
 }
 
 export interface ContactMessage {

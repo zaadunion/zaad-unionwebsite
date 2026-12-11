@@ -9,9 +9,7 @@ import dotenv from 'dotenv';
 import { v2 as cloudinary } from 'cloudinary';
 import {
   DEFAULT_SITE_SETTINGS,
-  DEFAULT_ACHIEVEMENTS,
   DEFAULT_COMMITTEE,
-  DEFAULT_LEADERS,
   DEFAULT_EVENTS,
   DEFAULT_GALLERY,
   DEFAULT_SECTION_ORDER,
@@ -26,13 +24,20 @@ import {
 import type {
   SiteSettings,
   CommitteeMember,
-  Leader,
   GalleryImage,
   UnionEvent,
-  Achievement,
   ContactMessage,
   SectionKey,
 } from './src/types/union';
+import {
+  isSupabaseConfigured,
+  getSupabaseConfig,
+  getSupabaseSchemaSql,
+  checkSupabaseStatus,
+  readUnionStoreFromSupabase,
+  syncUnionStoreToSupabase,
+  insertContactMessageToSupabase,
+} from './src/lib/supabaseServer';
 
 dotenv.config();
 
@@ -98,10 +103,8 @@ interface UnionDataStore {
   settings: SiteSettings;
   draftSettings: SiteSettings | null;
   committee: CommitteeMember[];
-  leaders: Leader[];
   gallery: GalleryImage[];
   events: UnionEvent[];
-  achievements: Achievement[];
   messages: ContactMessage[];
 }
 
@@ -419,10 +422,8 @@ function createInitialUnionStore(): UnionDataStore {
     settings: { ...DEFAULT_SITE_SETTINGS, updatedAt: new Date().toISOString() },
     draftSettings: null,
     committee: DEFAULT_COMMITTEE.map((c) => ({ ...c })),
-    leaders: DEFAULT_LEADERS.map((l) => ({ ...l })),
     gallery: DEFAULT_GALLERY.map((g) => ({ ...g })),
     events: DEFAULT_EVENTS.map((e) => ({ ...e })),
-    achievements: DEFAULT_ACHIEVEMENTS.map((a) => ({ ...a })),
     messages: [],
   };
 }
@@ -431,7 +432,25 @@ function stripDeprecatedSettingsFields(
   rawSettings: Partial<SiteSettings> & Record<string, unknown>
 ): Partial<SiteSettings> {
   const { contactPhone: _removed, ...rest } = rawSettings;
-  return rest as Partial<SiteSettings>;
+  const cleaned = { ...rest } as Partial<SiteSettings>;
+  if (Array.isArray(cleaned.sectionOrder)) {
+    cleaned.sectionOrder = cleaned.sectionOrder.filter((k): k is SectionKey =>
+      VALID_SECTIONS.has(k)
+    );
+  }
+  if (cleaned.sectionVisibility && typeof cleaned.sectionVisibility === 'object') {
+    const vis = cleaned.sectionVisibility as Record<string, boolean>;
+    cleaned.sectionVisibility = {
+      hero: vis.hero !== false,
+      about: vis.about !== false,
+      committee: vis.committee !== false,
+      leaders: vis.leaders !== false,
+      events: vis.events !== false,
+      gallery: vis.gallery !== false,
+      contact: vis.contact !== false,
+    };
+  }
+  return cleaned;
 }
 
 function normalizeUnionStore(raw: Partial<UnionDataStore>): UnionDataStore {
@@ -449,10 +468,8 @@ function normalizeUnionStore(raw: Partial<UnionDataStore>): UnionDataStore {
       : { ...DEFAULT_SITE_SETTINGS },
     draftSettings: cleanDraft ? { ...DEFAULT_SITE_SETTINGS, ...cleanDraft } : null,
     committee: Array.isArray(raw.committee) ? raw.committee : DEFAULT_COMMITTEE,
-    leaders: Array.isArray(raw.leaders) ? raw.leaders : DEFAULT_LEADERS,
     gallery: Array.isArray(raw.gallery) ? raw.gallery : DEFAULT_GALLERY,
     events: Array.isArray(raw.events) ? raw.events : DEFAULT_EVENTS,
-    achievements: Array.isArray(raw.achievements) ? raw.achievements : DEFAULT_ACHIEVEMENTS,
     messages: Array.isArray(raw.messages) ? raw.messages : [],
   };
 }
@@ -496,25 +513,6 @@ function sanitizeImportedStore(raw: Partial<UnionDataStore>): UnionDataStore {
         })
     : DEFAULT_COMMITTEE.map((c) => ({ ...c }));
 
-  const leaders: Leader[] = Array.isArray(raw.leaders)
-    ? raw.leaders
-        .filter((l) => l && typeof l === 'object')
-        .slice(0, 200)
-        .map((l, idx) => ({
-          id: typeof l.id === 'string' && isValidId(l.id) ? l.id : `leader-${idx + 1}`,
-          fullName: clampText(l.fullName, 120) || 'Union Leader',
-          position: clampText(l.position, 100) || 'Representative',
-          departmentClass: clampText(l.departmentClass, 120),
-          description: clampText(l.description, 800),
-          photoUrl: sanitizeUrl(l.photoUrl),
-          socialLinks: sanitizeSocialLinks(l.socialLinks),
-          displayOrder: Math.max(0, Math.min(5000, Math.round(Number(l.displayOrder) || 0))),
-          isPublished: l.isPublished !== false,
-          createdAt: typeof l.createdAt === 'string' && l.createdAt ? l.createdAt : now,
-          updatedAt: typeof l.updatedAt === 'string' && l.updatedAt ? l.updatedAt : now,
-        }))
-    : DEFAULT_LEADERS.map((l) => ({ ...l }));
-
   const gallery: GalleryImage[] = Array.isArray(raw.gallery)
     ? raw.gallery
         .filter((g) => g && typeof g === 'object')
@@ -552,22 +550,6 @@ function sanitizeImportedStore(raw: Partial<UnionDataStore>): UnionDataStore {
         }))
     : DEFAULT_EVENTS.map((e) => ({ ...e }));
 
-  const achievements: Achievement[] = Array.isArray(raw.achievements)
-    ? raw.achievements
-        .filter((a) => a && typeof a === 'object')
-        .slice(0, 100)
-        .map((a, idx) => ({
-          id: typeof a.id === 'string' && isValidId(a.id) ? a.id : `ach-${idx + 1}`,
-          metricValue: clampText(a.metricValue, 24) || '1',
-          title: clampText(a.title, 120) || 'Milestone',
-          description: clampText(a.description, 400),
-          category: clampText(a.category, 60) || 'Milestone',
-          displayOrder: Math.max(0, Math.min(500, Math.round(Number(a.displayOrder) || 0))),
-          isPublished: a.isPublished !== false,
-          createdAt: typeof a.createdAt === 'string' && a.createdAt ? a.createdAt : now,
-        }))
-    : DEFAULT_ACHIEVEMENTS.map((a) => ({ ...a }));
-
   const messages: ContactMessage[] = Array.isArray(raw.messages)
     ? raw.messages
         .filter((m) => m && typeof m === 'object')
@@ -588,10 +570,8 @@ function sanitizeImportedStore(raw: Partial<UnionDataStore>): UnionDataStore {
     settings: baseSettings,
     draftSettings,
     committee,
-    leaders,
     gallery,
     events,
-    achievements,
     messages,
   };
 }
@@ -655,9 +635,6 @@ async function migrateExternalCloudinaryImages(
   for (const item of store.committee) {
     item.photoUrl = await migrateUrl(item.photoUrl, 'committee');
   }
-  for (const item of store.leaders) {
-    item.photoUrl = await migrateUrl(item.photoUrl, 'leaders');
-  }
   for (const item of store.gallery) {
     item.imageUrl = await migrateUrl(item.imageUrl, 'gallery');
   }
@@ -670,9 +647,54 @@ async function migrateExternalCloudinaryImages(
 
 let storeQueue: Promise<unknown> = Promise.resolve();
 let storeHydrationPromise: Promise<UnionDataStore> | null = null;
+let startupCloudSyncPromise: Promise<void> | null = null;
+let hasCompletedStartupSync = false;
+
+function getStoreLatestTimestamp(store: Partial<UnionDataStore> | null | undefined): number {
+  if (!store) return 0;
+  let latest = 0;
+  const consider = (val: unknown) => {
+    if (typeof val !== 'string' || !val) return;
+    const ms = Date.parse(val);
+    if (Number.isFinite(ms) && ms > latest) {
+      latest = ms;
+    }
+  };
+
+  consider(store.settings?.updatedAt);
+  consider(store.draftSettings?.updatedAt);
+
+  for (const c of store.committee || []) {
+    consider(c.updatedAt);
+    consider(c.createdAt);
+  }
+  for (const g of store.gallery || []) {
+    consider(g.createdAt);
+  }
+  for (const e of store.events || []) {
+    consider(e.updatedAt);
+    consider(e.createdAt);
+  }
+  for (const m of store.messages || []) {
+    consider(m.createdAt);
+  }
+  return latest;
+}
+
+async function readLocalUnionStoreIfPresent(): Promise<UnionDataStore | null> {
+  if (!fs.existsSync(UNION_DATA_FILE)) return null;
+  try {
+    const raw = JSON.parse(
+      await fs.promises.readFile(UNION_DATA_FILE, 'utf-8')
+    ) as Partial<UnionDataStore>;
+    return normalizeUnionStore(raw);
+  } catch {
+    return null;
+  }
+}
 
 async function writeUnionStoreAtomic(data: UnionDataStore): Promise<void> {
-  const tmpPath = `${UNION_DATA_FILE}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${UNION_DATA_FILE}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   await fs.promises.writeFile(tmpPath, JSON.stringify(data, null, 2), { mode: 0o600 });
   await fs.promises.rename(tmpPath, UNION_DATA_FILE);
 }
@@ -692,50 +714,85 @@ async function loadSeedStoreFromAttachmentOrLocal(): Promise<UnionDataStore | nu
   return null;
 }
 
-async function syncSeedToNewCloudinaryOnStartup(): Promise<void> {
-  const cfg = ensureCloudinaryConfigured();
-  if (!cfg) return;
+function syncSeedToNewCloudinaryOnStartup(): Promise<void> {
+  if (hasCompletedStartupSync) return Promise.resolve();
+  if (startupCloudSyncPromise) return startupCloudSyncPromise;
 
-  const markerFile = path.resolve(
-    DATA_DIR,
-    `.cloudinary-synced-${cfg.cloud_name.replace(/[^a-z0-9_-]/gi, '_')}`
-  );
-  if (fs.existsSync(markerFile)) return;
-
-  try {
-    const cloudStore = await downloadPrivateJsonFromCloudinary<Partial<UnionDataStore>>(
-      CLOUDINARY_STORE_PUBLIC_ID
-    );
-
-    if (!cloudStore) {
-      const sourceStore = (await loadSeedStoreFromAttachmentOrLocal()) || createInitialUnionStore();
-      const { migratedCount } = await migrateExternalCloudinaryImages(sourceStore);
-      await writeUnionStoreAtomic(sourceStore);
-      await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, sourceStore);
-      await fs.promises.writeFile(markerFile, new Date().toISOString(), { mode: 0o600 });
-      console.log(
-        `Synced store to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount} image(s)).`
-      );
+  startupCloudSyncPromise = (async () => {
+    const cfg = ensureCloudinaryConfigured();
+    if (!cfg) {
+      hasCompletedStartupSync = true;
       return;
     }
 
-    const normalized = sanitizeImportedStore(cloudStore);
-    const { migratedCount } = await migrateExternalCloudinaryImages(normalized);
-    if (migratedCount > 0) {
-      await writeUnionStoreAtomic(normalized);
-      await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, normalized);
-      console.log(
-        `Migrated ${migratedCount} external image(s) to Cloudinary cloud "${cfg.cloud_name}".`
+    const markerFile = path.resolve(
+      DATA_DIR,
+      `.cloudinary-synced-${cfg.cloud_name.replace(/[^a-z0-9_-]/gi, '_')}`
+    );
+
+    try {
+      const cloudStore = await downloadPrivateJsonFromCloudinary<Partial<UnionDataStore>>(
+        CLOUDINARY_STORE_PUBLIC_ID
       );
+      const localStore = await readLocalUnionStoreIfPresent();
+
+      if (!cloudStore) {
+        const sourceStore =
+          localStore || (await loadSeedStoreFromAttachmentOrLocal()) || createInitialUnionStore();
+        const { migratedCount } = await migrateExternalCloudinaryImages(sourceStore);
+        await writeUnionStoreAtomic(sourceStore);
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, sourceStore);
+        await fs.promises.writeFile(markerFile, new Date().toISOString(), { mode: 0o600 });
+        console.log(
+          `Synced store to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount} image(s)).`
+        );
+        hasCompletedStartupSync = true;
+        return;
+      }
+
+      const normalizedCloud = normalizeUnionStore(cloudStore);
+      const cloudTs = getStoreLatestTimestamp(normalizedCloud);
+      const localTs = getStoreLatestTimestamp(localStore);
+
+      if (localStore && localTs > cloudTs) {
+        const { migratedCount } = await migrateExternalCloudinaryImages(localStore);
+        await writeUnionStoreAtomic(localStore);
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, localStore);
+        console.log(
+          `Uploaded newer local store changes to Cloudinary cloud "${cfg.cloud_name}" (migrated ${migratedCount} image(s)).`
+        );
+      } else {
+        const { migratedCount } = await migrateExternalCloudinaryImages(normalizedCloud);
+        await writeUnionStoreAtomic(normalizedCloud);
+        if (migratedCount > 0) {
+          await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, normalizedCloud);
+        }
+        if (cloudTs > localTs) {
+          console.log(
+            `Restored newer union data from Cloudinary cloud "${cfg.cloud_name}".`
+          );
+        }
+      }
+
+      await fs.promises.writeFile(markerFile, new Date().toISOString(), { mode: 0o600 });
+      hasCompletedStartupSync = true;
+    } catch (err) {
+      const detail = extractSafeCloudinaryError(err);
+      if (detail) console.warn('Cloudinary startup sync skipped:', detail);
+      hasCompletedStartupSync = true;
     }
-    await fs.promises.writeFile(markerFile, new Date().toISOString(), { mode: 0o600 });
-  } catch (err) {
-    const detail = extractSafeCloudinaryError(err);
-    if (detail) console.warn('Cloudinary startup sync skipped:', detail);
-  }
+  })().finally(() => {
+    startupCloudSyncPromise = null;
+  });
+
+  return startupCloudSyncPromise;
 }
 
-async function readUnionStore(): Promise<UnionDataStore> {
+async function readLocalOrCloudUnionStore(): Promise<UnionDataStore> {
+  if (isCloudinaryConfigured() && !hasCompletedStartupSync) {
+    await syncSeedToNewCloudinaryOnStartup();
+  }
+
   if (!fs.existsSync(UNION_DATA_FILE)) {
     if (!storeHydrationPromise) {
       storeHydrationPromise = (async () => {
@@ -773,11 +830,47 @@ async function readUnionStore(): Promise<UnionDataStore> {
   }
 }
 
+async function readUnionStore(options?: { includePrivate?: boolean }): Promise<UnionDataStore> {
+  const localStore = await readLocalOrCloudUnionStore();
+
+  if (isSupabaseConfigured()) {
+    const hasSecretKey = Boolean(getSupabaseConfig().secretKey);
+    const includePrivate = Boolean(options?.includePrivate && hasSecretKey);
+    const supaRes = await readUnionStoreFromSupabase({ includePrivate });
+
+    if (supaRes.tablesReady && supaRes.hasMainRow && supaRes.store) {
+      const merged: UnionDataStore = {
+        ...supaRes.store,
+        draftSettings: includePrivate ? supaRes.store.draftSettings : localStore.draftSettings,
+        messages: includePrivate ? supaRes.store.messages : localStore.messages,
+      };
+      await writeUnionStoreAtomic(merged).catch(() => undefined);
+      return merged;
+    }
+
+    if (supaRes.tablesReady && !supaRes.hasMainRow && hasSecretKey) {
+      await syncUnionStoreToSupabase(localStore).catch((err) => {
+        console.warn('Initial Supabase seed skipped:', err instanceof Error ? err.message : err);
+      });
+    }
+  }
+
+  return localStore;
+}
+
 function mutateUnionStore<T>(fn: (store: UnionDataStore) => T | Promise<T>): Promise<T> {
   const run = storeQueue.then(async () => {
-    const store = await readUnionStore();
+    const store = await readUnionStore({ includePrivate: true });
     const result = await fn(store);
     await writeUnionStoreAtomic(store);
+    if (getSupabaseConfig().secretKey) {
+      const status = await checkSupabaseStatus();
+      if (status.tablesReady) {
+        await syncUnionStoreToSupabase(store).catch((err) => {
+          console.warn('Supabase sync skipped:', err instanceof Error ? err.message : err);
+        });
+      }
+    }
     if (isCloudinaryConfigured()) {
       await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, store).catch((err) => {
         const detail = extractSafeCloudinaryError(err);
@@ -825,7 +918,6 @@ function sanitizeSiteSettings(input: Partial<SiteSettings>, fallback: SiteSettin
     sectionOrder: cleanOrder,
     sectionVisibility: {
       hero: visInput.hero !== false,
-      achievements: visInput.achievements !== false,
       about: visInput.about !== false,
       committee: visInput.committee !== false,
       leaders: visInput.leaders !== false,
@@ -876,7 +968,11 @@ async function startServer() {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+    res.json({
+      status: 'ok',
+      cloudinaryConfigured: isCloudinaryConfigured(),
+      supabaseConfigured: isSupabaseConfigured(),
+    });
   });
 
   // --- PUBLIC UNION ENDPOINTS ---
@@ -886,14 +982,8 @@ async function startServer() {
       const committee = store.committee
         .filter((c) => c.isPublished)
         .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
-      const leaders = store.leaders
-        .filter((l) => l.isPublished)
-        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
       const gallery = store.gallery
         .filter((g) => g.isPublished)
-        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
-      const achievements = store.achievements
-        .filter((a) => a.isPublished)
         .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
       const events = store.events
         .filter((e) => e.isPublished)
@@ -902,10 +992,8 @@ async function startServer() {
       res.json({
         settings: store.settings,
         committee,
-        leaders,
         gallery,
         events,
-        achievements,
         isPreviewMode: false,
       });
     } catch {
@@ -942,6 +1030,10 @@ async function startServer() {
       await mutateUnionStore((store) => {
         store.messages.unshift(entry);
       });
+
+      if (isSupabaseConfigured() && !getSupabaseConfig().secretKey) {
+        await insertContactMessageToSupabase(entry).catch(() => false);
+      }
 
       res.status(201).json({ id: entry.id });
     } catch {
@@ -1113,18 +1205,12 @@ async function startServer() {
         committee: store.committee
           .filter((c) => c.isPublished)
           .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
-        leaders: store.leaders
-          .filter((l) => l.isPublished)
-          .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         gallery: store.gallery
           .filter((g) => g.isPublished)
           .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         events: store.events
           .filter((e) => e.isPublished)
           .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || '')),
-        achievements: store.achievements
-          .filter((a) => a.isPublished)
-          .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
         isPreviewMode: Boolean(store.draftSettings),
       });
     } catch {
@@ -1134,17 +1220,14 @@ async function startServer() {
 
   app.get('/api/admin/union', requireAdminAuth, async (_req, res) => {
     try {
-      const store = await readUnionStore();
+      const [store, supabaseStatus] = await Promise.all([
+        readUnionStore({ includePrivate: true }),
+        checkSupabaseStatus(),
+      ]);
       const committee = [...store.committee].sort(
         (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
       );
-      const leaders = [...store.leaders].sort(
-        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
-      );
       const gallery = [...store.gallery].sort(
-        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
-      );
-      const achievements = [...store.achievements].sort(
         (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
       );
       const events = [...store.events].sort((a, b) =>
@@ -1158,15 +1241,106 @@ async function startServer() {
         settings: store.draftSettings || store.settings,
         hasDraft: Boolean(store.draftSettings),
         cloudinaryConfigured: isCloudinaryConfigured(),
+        supabaseStatus,
         committee,
-        leaders,
         gallery,
         events,
-        achievements,
         messages,
       });
     } catch {
       res.status(500).json({ error: 'Failed to load admin data.' });
+    }
+  });
+
+  app.get('/api/admin/supabase/status', requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      res.json({
+        status,
+        schemaSql: getSupabaseSchemaSql(),
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to inspect Supabase connection.' });
+    }
+  });
+
+  app.post('/api/admin/supabase/sync', requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      if (!status.configured) {
+        res.status(400).json({ error: 'Supabase project URL and key are not configured.' });
+        return;
+      }
+      if (!status.tablesReady) {
+        res.status(400).json({
+          error:
+            'Supabase tables are not created yet. Copy and run the SQL schema in your Supabase SQL Editor first.',
+        });
+        return;
+      }
+      if (!status.hasSecretKey) {
+        res.status(400).json({
+          error:
+            'Add SUPABASE_SECRET_KEY in Settings -> Secrets so the server can write database records to Supabase.',
+        });
+        return;
+      }
+
+      const localStore = await readLocalOrCloudUnionStore();
+      await syncUnionStoreToSupabase(localStore);
+      const updatedStatus = await checkSupabaseStatus();
+      res.json({
+        ok: true,
+        message: 'Synced all union database tables to Supabase.',
+        status: updatedStatus,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to sync database to Supabase.',
+      });
+    }
+  });
+
+  app.post('/api/admin/supabase/pull', requireAdminAuth, async (_req, res) => {
+    try {
+      const status = await checkSupabaseStatus();
+      if (!status.configured || !status.tablesReady) {
+        res.status(400).json({ error: 'Supabase tables are not ready yet.' });
+        return;
+      }
+      const resData = await readUnionStoreFromSupabase({
+        includePrivate: status.hasSecretKey,
+      });
+      if (!resData.hasMainRow || !resData.store) {
+        res.json({
+          ok: true,
+          restored: false,
+          message: 'No records found in Supabase yet. Click Push Website Data to seed your tables.',
+        });
+        return;
+      }
+      const localStore = await readLocalOrCloudUnionStore();
+      const merged: UnionDataStore = {
+        ...resData.store,
+        draftSettings: status.hasSecretKey ? resData.store.draftSettings : localStore.draftSettings,
+        messages: status.hasSecretKey ? resData.store.messages : localStore.messages,
+      };
+      await writeUnionStoreAtomic(merged);
+      if (isCloudinaryConfigured()) {
+        await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, merged).catch(
+          () => undefined
+        );
+      }
+      res.json({
+        ok: true,
+        restored: true,
+        message: 'Pulled latest database records from Supabase.',
+        status: await checkSupabaseStatus(),
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to pull from Supabase.',
+      });
     }
   });
 
@@ -1176,6 +1350,46 @@ async function startServer() {
       configured: isCloudinaryConfigured(),
     });
   });
+
+  app.post(
+    '/api/admin/store/restore-from-cloud',
+    requireAdminAuth,
+    async (_req: Request, res: Response) => {
+      try {
+        const cfg = ensureCloudinaryConfigured();
+        if (!cfg) {
+          res.status(503).json({
+            error:
+              'Cloudinary cloud storage is not connected. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Settings → Secrets.',
+          });
+          return;
+        }
+        const cloudStore = await downloadPrivateJsonFromCloudinary<Partial<UnionDataStore>>(
+          CLOUDINARY_STORE_PUBLIC_ID
+        );
+        if (!cloudStore) {
+          res.json({
+            ok: true,
+            restored: false,
+            message: 'No saved data backup was found on this Cloudinary account yet.',
+          });
+          return;
+        }
+        const normalized = normalizeUnionStore(cloudStore);
+        await writeUnionStoreAtomic(normalized);
+        res.json({
+          ok: true,
+          restored: true,
+          message: 'Restored saved photos and texts from Cloudinary.',
+        });
+      } catch (err) {
+        const detail = extractSafeCloudinaryError(err);
+        res.status(502).json({
+          error: detail ? formatCloudinaryGuidance(detail) : 'Failed to restore from Cloudinary.',
+        });
+      }
+    }
+  );
 
   app.get('/api/admin/store/export', requireAdminAuth, async (_req, res) => {
     try {
@@ -1217,10 +1431,8 @@ async function startServer() {
         store.settings = nextStore.settings;
         store.draftSettings = nextStore.draftSettings;
         store.committee = nextStore.committee;
-        store.leaders = nextStore.leaders;
         store.gallery = nextStore.gallery;
         store.events = nextStore.events;
-        store.achievements = nextStore.achievements;
         store.messages = nextStore.messages;
       });
 
@@ -1339,83 +1551,6 @@ async function startServer() {
     }
     await mutateUnionStore((store) => {
       store.committee = store.committee.filter((c) => c.id !== id);
-    });
-    res.json({ deleted: true });
-  });
-
-  // Leaders CRUD
-  app.post('/api/admin/leaders', requireAdminAuth, async (req: Request, res: Response) => {
-    const fullName = clampText(req.body?.fullName, 120);
-    const position = clampText(req.body?.position, 100);
-    if (!fullName || !position) {
-      res.status(400).json({ error: 'Full name and position are required.' });
-      return;
-    }
-    const now = new Date().toISOString();
-    const record: Leader = {
-      id: `ld-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-      fullName,
-      position,
-      departmentClass: clampText(req.body?.departmentClass, 120),
-      description: clampText(req.body?.description, 800),
-      photoUrl: sanitizeUrl(req.body?.photoUrl),
-      socialLinks: sanitizeSocialLinks(req.body?.socialLinks),
-      displayOrder: Math.max(0, Math.min(5000, Math.round(Number(req.body?.displayOrder) || 0))),
-      isPublished: req.body?.isPublished !== false,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await mutateUnionStore((store) => {
-      store.leaders.push(record);
-    });
-    res.status(201).json(record);
-  });
-
-  app.put('/api/admin/leaders/:id', requireAdminAuth, async (req: Request, res: Response) => {
-    const id = String(req.params.id || '');
-    if (!isValidId(id)) {
-      res.status(400).json({ error: 'Invalid leader ID.' });
-      return;
-    }
-    const fullName = clampText(req.body?.fullName, 120);
-    const position = clampText(req.body?.position, 100);
-    if (!fullName || !position) {
-      res.status(400).json({ error: 'Full name and position are required.' });
-      return;
-    }
-    const updated = await mutateUnionStore((store) => {
-      const idx = store.leaders.findIndex((l) => l.id === id);
-      if (idx === -1) return null;
-      const next: Leader = {
-        ...store.leaders[idx],
-        fullName,
-        position,
-        departmentClass: clampText(req.body?.departmentClass, 120),
-        description: clampText(req.body?.description, 800),
-        photoUrl: sanitizeUrl(req.body?.photoUrl),
-        socialLinks: sanitizeSocialLinks(req.body?.socialLinks),
-        displayOrder: Math.max(0, Math.min(5000, Math.round(Number(req.body?.displayOrder) || 0))),
-        isPublished: req.body?.isPublished !== false,
-        updatedAt: new Date().toISOString(),
-      };
-      store.leaders[idx] = next;
-      return next;
-    });
-    if (!updated) {
-      res.status(404).json({ error: 'Leader not found.' });
-      return;
-    }
-    res.json(updated);
-  });
-
-  app.delete('/api/admin/leaders/:id', requireAdminAuth, async (req: Request, res: Response) => {
-    const id = String(req.params.id || '');
-    if (!isValidId(id)) {
-      res.status(400).json({ error: 'Invalid leader ID.' });
-      return;
-    }
-    await mutateUnionStore((store) => {
-      store.leaders = store.leaders.filter((l) => l.id !== id);
     });
     res.json({ deleted: true });
   });
@@ -1561,76 +1696,6 @@ async function startServer() {
     }
     await mutateUnionStore((store) => {
       store.events = store.events.filter((e) => e.id !== id);
-    });
-    res.json({ deleted: true });
-  });
-
-  // Achievements CRUD
-  app.post('/api/admin/achievements', requireAdminAuth, async (req: Request, res: Response) => {
-    const metricValue = clampText(req.body?.metricValue, 24);
-    const title = clampText(req.body?.title, 120);
-    if (!metricValue || !title) {
-      res.status(400).json({ error: 'Metric value and title are required.' });
-      return;
-    }
-    const record: Achievement = {
-      id: `ach-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-      metricValue,
-      title,
-      description: clampText(req.body?.description, 400),
-      category: clampText(req.body?.category, 60) || 'Milestone',
-      displayOrder: Math.max(0, Math.min(500, Math.round(Number(req.body?.displayOrder) || 0))),
-      isPublished: req.body?.isPublished !== false,
-      createdAt: new Date().toISOString(),
-    };
-    await mutateUnionStore((store) => {
-      store.achievements.push(record);
-    });
-    res.status(201).json(record);
-  });
-
-  app.put('/api/admin/achievements/:id', requireAdminAuth, async (req: Request, res: Response) => {
-    const id = String(req.params.id || '');
-    if (!isValidId(id)) {
-      res.status(400).json({ error: 'Invalid achievement ID.' });
-      return;
-    }
-    const metricValue = clampText(req.body?.metricValue, 24);
-    const title = clampText(req.body?.title, 120);
-    if (!metricValue || !title) {
-      res.status(400).json({ error: 'Metric value and title are required.' });
-      return;
-    }
-    const updated = await mutateUnionStore((store) => {
-      const idx = store.achievements.findIndex((a) => a.id === id);
-      if (idx === -1) return null;
-      const next: Achievement = {
-        ...store.achievements[idx],
-        metricValue,
-        title,
-        description: clampText(req.body?.description, 400),
-        category: clampText(req.body?.category, 60) || 'Milestone',
-        displayOrder: Math.max(0, Math.min(500, Math.round(Number(req.body?.displayOrder) || 0))),
-        isPublished: req.body?.isPublished !== false,
-      };
-      store.achievements[idx] = next;
-      return next;
-    });
-    if (!updated) {
-      res.status(404).json({ error: 'Achievement not found.' });
-      return;
-    }
-    res.json(updated);
-  });
-
-  app.delete('/api/admin/achievements/:id', requireAdminAuth, async (req: Request, res: Response) => {
-    const id = String(req.params.id || '');
-    if (!isValidId(id)) {
-      res.status(400).json({ error: 'Invalid achievement ID.' });
-      return;
-    }
-    await mutateUnionStore((store) => {
-      store.achievements = store.achievements.filter((a) => a.id !== id);
     });
     res.json({ deleted: true });
   });

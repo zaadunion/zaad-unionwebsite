@@ -1,70 +1,28 @@
-import { useState, useRef } from 'react';
-import { UploadCloud, Trash2, Loader2, CheckCircle2, Image as ImageIcon } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import {
+  UploadCloud,
+  Trash2,
+  Loader2,
+  CheckCircle2,
+  Image as ImageIcon,
+  Link2,
+  Check,
+  X,
+} from 'lucide-react';
 import { sanitizeUrl } from '@/src/lib/validation';
+import {
+  UploadFolder,
+  uploadUnionImage,
+  validateImageFile,
+} from '@/src/lib/unionStore';
 
 interface MediaUploaderProps {
   currentUrl?: string | null;
-  folder: 'branding' | 'hero' | 'about' | 'committee' | 'leaders' | 'gallery' | 'events';
+  folder: UploadFolder;
   label: string;
   adminSessionToken?: string | null;
+  autoUpload?: boolean;
   onUploaded: (url: string) => void;
-}
-
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE_BYTES = 5 * 1024 * 1024;
-
-/**
- * Optimizes large images in the browser to WebP (max 1600px wide) before upload
- * so pages remain fast while preserving PNG/WebP transparency when needed.
- */
-async function optimizeImageForWeb(file: File): Promise<File> {
-  if (file.size <= 350 * 1024) return file;
-
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    const objectUrl = URL.createObjectURL(file);
-
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const maxDim = 1600;
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        const ratio = Math.min(maxDim / width, maxDim / height);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(file);
-        return;
-      }
-
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(
-        (blob) => {
-          if (!blob || blob.size >= file.size) {
-            resolve(file);
-            return;
-          }
-          const baseName = file.name.replace(/\.[^.]+$/, '');
-          resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
-        },
-        'image/webp',
-        0.86
-      );
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(file);
-    };
-
-    img.src = objectUrl;
-  });
 }
 
 export function MediaUploader({
@@ -72,6 +30,7 @@ export function MediaUploader({
   folder,
   label,
   adminSessionToken,
+  autoUpload = false,
   onUploaded,
 }: MediaUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -80,68 +39,30 @@ export function MediaUploader({
   const [optimizeWebp, setOptimizeWebp] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [editingUrl, setEditingUrl] = useState(false);
+  const [urlDraft, setUrlDraft] = useState(currentUrl || '');
 
-  const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setError(null);
-    setSuccess(false);
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const hasValidType = ALLOWED_TYPES.includes(file.type);
-    const hasValidExt = /\.(jpe?g|png|webp)$/i.test(file.name);
-    if (!hasValidType && !(file.type === '' && hasValidExt)) {
-      setError('Invalid format. Only JPG, PNG, and WebP images are supported.');
-      return;
+  useEffect(() => {
+    if (!editingUrl) {
+      setUrlDraft(currentUrl || '');
     }
+  }, [currentUrl, editingUrl]);
 
-    if (file.size === 0) {
-      setError('Selected image file is empty (0 bytes).');
-      return;
-    }
-
-    if (file.size > MAX_SIZE_BYTES) {
-      setError('File size exceeds the 5 MB limit.');
-      return;
-    }
-
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPendingFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
-  const handleUpload = async () => {
-    if (!pendingFile) return;
+  const performUpload = async (file: File) => {
     setUploading(true);
     setError(null);
+    setStatusMessage(null);
 
     try {
-      const token = adminSessionToken || null;
-      if (!token) throw new Error('You must unlock the Admin Portal to upload images.');
-
-      const fileToSend = optimizeWebp ? await optimizeImageForWeb(pendingFile) : pendingFile;
-      const formData = new FormData();
-      formData.append('folder', folder);
-      formData.append('file', fileToSend);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (!res.ok || !body.url) {
-        throw new Error(body.error || `Image upload failed (HTTP ${res.status}).`);
-      }
-
-      onUploaded(body.url);
+      const token = adminSessionToken || '';
+      const uploadedUrl = await uploadUnionImage(file, folder, token, optimizeWebp);
+      onUploaded(uploadedUrl);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPendingFile(null);
       setPreviewUrl(null);
-      setSuccess(true);
+      setEditingUrl(false);
+      setStatusMessage('Uploaded to Cloudinary.');
       if (inputRef.current) inputRef.current.value = '';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
@@ -150,15 +71,67 @@ export function MediaUploader({
     }
   };
 
+  const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError(null);
+    setStatusMessage(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const nextPreview = URL.createObjectURL(file);
+    setPendingFile(file);
+    setPreviewUrl(nextPreview);
+
+    if (autoUpload) {
+      void performUpload(file);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!pendingFile) return;
+    await performUpload(pendingFile);
+  };
+
+  const handleApplyUrl = () => {
+    setError(null);
+    setStatusMessage(null);
+    const trimmed = urlDraft.trim();
+    if (!trimmed) {
+      handleRemove();
+      setEditingUrl(false);
+      return;
+    }
+    const clean = sanitizeUrl(trimmed);
+    if (!clean) {
+      setError('Enter a valid URL starting with https://, http://, or /.');
+      return;
+    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPendingFile(null);
+    setPreviewUrl(null);
+    if (inputRef.current) inputRef.current.value = '';
+    onUploaded(clean);
+    setEditingUrl(false);
+    setStatusMessage('Image link updated.');
+  };
+
   const handleRemove = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPendingFile(null);
     setPreviewUrl(null);
-    setSuccess(false);
+    setStatusMessage(null);
+    setError(null);
     onUploaded('');
   };
 
   const displayImage = previewUrl || sanitizeUrl(currentUrl);
+  const currentSanitized = sanitizeUrl(currentUrl);
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#071124]/70 p-4 space-y-3">
@@ -187,9 +160,14 @@ export function MediaUploader({
           ) : (
             <ImageIcon className="h-6 w-6 text-[#BDBDBD]/40" />
           )}
+          {uploading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#071124]/75">
+              <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
+            </div>
+          )}
         </div>
 
-        <div className="flex-1 w-full space-y-2.5">
+        <div className="flex-1 w-full min-w-0 space-y-2.5">
           <input
             ref={inputRef}
             type="file"
@@ -201,14 +179,38 @@ export function MediaUploader({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#303030]/50 px-3.5 py-2 text-xs font-medium text-white hover:border-[#51C4E5] transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#303030]/50 px-3.5 py-2 text-xs font-medium text-white hover:border-[#51C4E5] disabled:opacity-50 transition whitespace-nowrap shrink-0"
             >
               <UploadCloud className="h-4 w-4 text-[#51C4E5]" />
-              {currentUrl ? 'Replace Image' : 'Choose Image (JPG, PNG, WebP)'}
+              {uploading
+                ? 'Uploading...'
+                : currentUrl
+                ? 'Replace Image'
+                : 'Choose Image (JPG, PNG, WebP)'}
             </button>
 
-            {pendingFile && (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => {
+                setError(null);
+                setStatusMessage(null);
+                setUrlDraft(currentUrl || '');
+                setEditingUrl((prev) => !prev);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                editingUrl
+                  ? 'border-[#51C4E5] bg-[#327DBB]/25 text-[#51C4E5]'
+                  : 'border-white/15 bg-[#303030]/50 text-white hover:border-[#51C4E5]'
+              }`}
+            >
+              <Link2 className="h-3.5 w-3.5 text-[#51C4E5]" />
+              {editingUrl ? 'Close URL Editor' : currentUrl ? 'Edit URL' : 'Use Image URL'}
+            </button>
+
+            {pendingFile && !autoUpload && (
               <button
                 type="button"
                 disabled={uploading}
@@ -220,6 +222,55 @@ export function MediaUploader({
               </button>
             )}
           </div>
+
+          {editingUrl && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-0.5">
+              <input
+                type="text"
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleApplyUrl();
+                  }
+                }}
+                placeholder="https://... or /assets/..."
+                maxLength={500}
+                className="flex-1 min-w-0 rounded-lg border border-white/15 bg-[#050C1B] px-3 py-2 text-xs text-white placeholder-[#BDBDBD]/40 focus:border-[#51C4E5] focus:outline-none"
+              />
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleApplyUrl}
+                  className="inline-flex items-center gap-1 rounded-lg bg-saath-gradient px-3 py-2 text-xs font-semibold text-white hover:opacity-90 transition whitespace-nowrap"
+                >
+                  <Check className="h-3.5 w-3.5" /> Apply URL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingUrl(false);
+                    setUrlDraft(currentUrl || '');
+                    setError(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-2 text-xs text-[#BDBDBD] hover:text-white transition"
+                  aria-label="Cancel URL edit"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!editingUrl && currentSanitized && (
+            <p
+              className="truncate text-[11px] text-[#A9B1BC]/80 font-mono-tabular"
+              title={currentSanitized}
+            >
+              Link: {currentSanitized}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex items-center gap-2 text-[11px] text-[#BDBDBD] cursor-pointer">
@@ -234,14 +285,14 @@ export function MediaUploader({
             <span className="text-[11px] text-[#51C4E5]/80">Stored on Cloudinary CDN</span>
           </div>
 
-          {pendingFile && (
+          {pendingFile && !uploading && (
             <p className="text-[11px] text-[#51C4E5]">
               Ready to upload: {pendingFile.name} ({Math.round(pendingFile.size / 1024)} KB)
             </p>
           )}
-          {success && (
+          {statusMessage && (
             <p className="flex items-center gap-1 text-[11px] text-[#51C4E5]">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Uploaded to Cloudinary. Save changes to persist.
+              <CheckCircle2 className="h-3.5 w-3.5" /> {statusMessage}
             </p>
           )}
           {error && <p className="text-[11px] text-red-400 leading-relaxed">{error}</p>}
