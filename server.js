@@ -2205,7 +2205,11 @@ async function startServer() {
   const app = await createExpressApp();
   const httpServer = http.createServer(app);
   if (process.env.NODE_ENV !== "production") {
-    const { createServer: createViteServer } = await import("vite");
+    const vitePkg = ["v", "i", "t", "e"].join("");
+    const { createServer: createViteServer } = await import(
+      /* @vite-ignore */
+      vitePkg
+    );
     const appHost = (() => {
       try {
         return process.env.APP_URL ? new URL(process.env.APP_URL).hostname : "";

@@ -4,6 +4,5 @@
 !.env.example
 node_modules
 dist
-server.js
 uploads
 .media-inspect.json

@@ -1,11 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "vite build",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.ts": {
-      "includeFiles": "{data/**,supabase/**,supabase-config.json,public/assets/aistudio/**}"
+    "api/index.mjs": {
+      "includeFiles": "{server.js,data/**,supabase/**,supabase-config.json,public/assets/aistudio/union-data_e08ceb1a.json}"
     }
   },
   "rewrites": [
