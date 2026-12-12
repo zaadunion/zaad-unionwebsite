@@ -13,7 +13,7 @@ export function LeadersSection() {
         <div className="animate-marquee flex items-center gap-8">
           {[...marqueeWords, ...marqueeWords, ...marqueeWords].map((word, idx) => (
             <div key={idx} className="flex items-center gap-8">
-              <span className="font-display text-sm sm:text-base font-semibold tracking-wide text-[#D4D8DD] whitespace-nowrap">
+              <span className="font-display text-base sm:text-lg font-semibold tracking-wide text-[#D4D8DD] whitespace-nowrap">
                 {word}
               </span>
               <span className="text-[#51C4E5]/80 text-xs" aria-hidden="true">

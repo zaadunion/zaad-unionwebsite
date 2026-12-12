@@ -16,18 +16,18 @@ export function AboutSection({ settings }: { settings: SiteSettings }) {
   ];
 
   return (
-    <section id="about" className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+    <section id="about" className="w-full px-4 py-20 sm:px-6 lg:px-8 xl:px-10">
       <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-tabular text-xs font-medium tracking-wide text-[#51C4E5]">
+          <p className="font-mono-tabular text-xs sm:text-sm font-medium tracking-wide text-[#51C4E5]">
             01 · About ZAAD · SA&apos;ADA
           </p>
-          <h2 className="mt-2 text-balance text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
+          <h2 className="mt-2 text-balance text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white leading-tight">
             Advancing Academic &amp;{' '}
             <span className="text-saath-gradient">Da&apos;wa Excellence</span>
           </h2>
         </div>
-        <p className="max-w-md text-sm leading-relaxed text-[#A9B1BC]">
+        <p className="max-w-xl text-sm sm:text-base lg:text-lg leading-relaxed text-[#A9B1BC]">
           Our institutional foundation, scholarly purpose, and guiding commitments at Islamic Da&apos;wa Academy.
         </p>
       </div>
@@ -63,8 +63,8 @@ export function AboutSection({ settings }: { settings: SiteSettings }) {
             )}
 
             <div className="absolute inset-x-0 bottom-0 p-6">
-              <p className="text-xs font-semibold text-[#51C4E5]">{settings.unionName}</p>
-              <p className="mt-1 text-sm font-medium text-white/95 leading-snug">
+              <p className="text-sm font-semibold text-[#51C4E5]">{settings.unionName}</p>
+              <p className="mt-1 text-base sm:text-lg font-medium text-white/95 leading-snug">
                 {settings.tagline}
               </p>
             </div>
@@ -88,15 +88,15 @@ export function AboutSection({ settings }: { settings: SiteSettings }) {
             >
               <div>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono-tabular text-xs font-semibold text-[#51C4E5]">
+                  <span className="font-mono-tabular text-sm font-semibold text-[#51C4E5]">
                     {String(idx + 1).padStart(2, '0')}.
                   </span>
-                  <pillar.icon className="h-4 w-4 text-[#A9B1BC] group-hover:text-[#51C4E5] transition-colors" />
+                  <pillar.icon className="h-5 w-5 text-[#A9B1BC] group-hover:text-[#51C4E5] transition-colors" />
                 </div>
-                <h3 className="mt-4 text-lg font-bold tracking-tight text-white">
+                <h3 className="mt-4 text-xl lg:text-2xl font-bold tracking-tight text-white">
                   {pillar.title}
                 </h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#A9B1BC]">{pillar.text}</p>
+                <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-[#A9B1BC]">{pillar.text}</p>
               </div>
             </motion.div>
           ))}

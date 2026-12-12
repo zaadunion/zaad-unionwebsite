@@ -52,7 +52,7 @@ export function ContactFooterSection({
   };
 
   return (
-    <footer id="contact" className="mx-auto max-w-7xl px-4 pb-8 pt-16 sm:px-6">
+    <footer id="contact" className="w-full px-4 pb-8 pt-16 sm:px-6 lg:px-8 xl:px-10">
       {/* Architectural Contact Block */}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
@@ -62,17 +62,17 @@ export function ContactFooterSection({
         className="beam-card beam-delay-2 mb-8 grid grid-cols-1 gap-8 rounded-[2rem] border border-white/10 bg-[#0C1B36] p-6 sm:p-10 lg:grid-cols-12"
       >
         <div className="lg:col-span-5 space-y-5">
-          <p className="font-mono-tabular text-xs font-medium tracking-wide text-[#51C4E5]">
+          <p className="font-mono-tabular text-xs sm:text-sm font-medium tracking-wide text-[#51C4E5]">
             05 · Connect With Us
           </p>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
             Get in Touch Today
           </h2>
-          <p className="text-sm leading-relaxed text-[#A9B1BC]">
+          <p className="text-sm sm:text-base leading-relaxed text-[#A9B1BC]">
             Have student proposals, event collaborations, or questions? Send a direct message to the executive committee.
           </p>
 
-          <div className="space-y-3 border-t border-white/10 pt-5 text-sm text-[#C7CED8]">
+          <div className="space-y-3 border-t border-white/10 pt-5 text-sm sm:text-base text-[#C7CED8]">
             <div className="flex items-center gap-3">
               <Mail className="h-4 w-4 text-[#51C4E5] shrink-0" />
               <span>{settings.contactEmail}</span>
@@ -169,12 +169,12 @@ export function ContactFooterSection({
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           <div className="md:col-span-5 space-y-3">
             <UnionLogo logoUrl={settings.logoUrl} name={settings.unionName} size="md" />
-            <p className="text-xs sm:text-sm text-white/90 max-w-sm leading-relaxed">
+            <p className="text-sm sm:text-base text-white/90 max-w-md leading-relaxed">
               {settings.tagline} — {settings.heroDescription}
             </p>
           </div>
 
-          <div className="md:col-span-3 space-y-2.5 text-xs sm:text-sm">
+          <div className="md:col-span-3 space-y-2.5 text-sm sm:text-base">
             <h3 className="font-bold text-white">Navigation</h3>
             <div className="flex flex-col gap-1.5 text-white/90">
               <a href="#hero" className="hover:text-white hover:underline underline-offset-4">Home</a>
@@ -185,7 +185,7 @@ export function ContactFooterSection({
             </div>
           </div>
 
-          <div className="md:col-span-4 space-y-3 text-xs sm:text-sm">
+          <div className="md:col-span-4 space-y-3 text-sm sm:text-base">
             <h3 className="font-bold text-white">Office &amp; Social</h3>
             <p className="text-white/90">
               <a
@@ -263,7 +263,7 @@ export function ContactFooterSection({
           </div>
         </div>
 
-        <div className="mt-8 border-t border-white/20 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/85">
+        <div className="mt-8 border-t border-white/20 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-white/85">
           <span>
             &copy; {new Date().getFullYear()} {settings.unionName}. All rights reserved.
           </span>

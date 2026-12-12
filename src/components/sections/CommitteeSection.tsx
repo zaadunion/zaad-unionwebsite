@@ -25,19 +25,19 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
   const activePhoto = sanitizeUrl(activeMember?.photoUrl);
 
   return (
-    <section id="committee" className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+    <section id="committee" className="w-full px-4 py-12 sm:px-6 lg:px-8 xl:px-10">
       <div className="relative overflow-hidden rounded-[2rem] md:rounded-[2.5rem] border border-white/10 bg-[#0C1B36] p-6 sm:p-10 md:p-12 shadow-2xl">
         {/* Section Header */}
         <div className="beam-divider beam-delay-1 mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-white/10 pb-6">
           <div>
-            <p className="font-mono-tabular text-xs font-medium tracking-wide text-[#51C4E5]">
+            <p className="font-mono-tabular text-xs sm:text-sm font-medium tracking-wide text-[#51C4E5]">
               02 · Executive Wing
             </p>
-            <h2 className="mt-2 text-balance text-3xl sm:text-4xl font-bold tracking-tight text-white">
+            <h2 className="mt-2 text-balance text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
               President &amp; <span className="text-saath-gradient">Core Committee</span>
             </h2>
           </div>
-          <p className="max-w-md text-sm text-[#A9B1BC]">
+          <p className="max-w-xl text-sm sm:text-base lg:text-lg text-[#A9B1BC]">
             Elected officeholders steering student welfare, academic programs, and representation under SA&apos;ADA.
           </p>
         </div>
@@ -71,16 +71,16 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
             </div>
 
             <div className="lg:col-span-8 space-y-4 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#51C4E5]">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#51C4E5]">
                 <Crown className="h-4 w-4" />
                 <span>{president.position}</span>
                 <span aria-hidden="true" className="text-white/30">·</span>
                 <span className="text-[#A9B1BC]">Executive Lead</span>
               </div>
-              <h3 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+              <h3 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white">
                 {president.fullName}
               </h3>
-              <p className="text-sm sm:text-base leading-relaxed text-[#C7CED8] max-w-2xl mx-auto lg:mx-0">
+              <p className="text-base sm:text-lg leading-relaxed text-[#C7CED8] max-w-3xl mx-auto lg:mx-0">
                 {president.biography}
               </p>
 
@@ -108,10 +108,10 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-6 space-y-5">
             <div>
-              <h3 className="text-2xl font-bold tracking-tight text-white">
+              <h3 className="text-2xl lg:text-3xl font-bold tracking-tight text-white">
                 Executive Roster
               </h3>
-              <p className="mt-1.5 text-sm text-[#A9B1BC]">
+              <p className="mt-1.5 text-sm sm:text-base text-[#A9B1BC]">
                 Select any officeholder to view their role and biography.
               </p>
             </div>
@@ -131,12 +131,12 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
                     }`}
                   >
                     <div className="flex items-center gap-4 min-w-0">
-                      <span className="font-mono-tabular text-xs font-semibold text-[#51C4E5] shrink-0">
+                      <span className="font-mono-tabular text-sm font-semibold text-[#51C4E5] shrink-0">
                         {String(index + 1).padStart(2, '0')}.
                       </span>
                       <div className="min-w-0">
-                        <div className="font-semibold text-white truncate">{member.fullName}</div>
-                        <div className="text-xs text-[#A9B1BC] truncate">{member.position}</div>
+                        <div className="text-base sm:text-lg font-semibold text-white truncate">{member.fullName}</div>
+                        <div className="text-xs sm:text-sm text-[#A9B1BC] truncate">{member.position}</div>
                       </div>
                     </div>
                     <ArrowRight
@@ -182,13 +182,13 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
                   </div>
                   <div className="flex flex-col justify-between space-y-4 py-1">
                     <div>
-                      <p className="text-xs font-semibold text-[#51C4E5]">
+                      <p className="text-xs sm:text-sm font-semibold text-[#51C4E5]">
                         {activeMember.position}
                       </p>
-                      <h4 className="mt-2 text-xl font-bold tracking-tight text-white">
+                      <h4 className="mt-2 text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-white">
                         {activeMember.fullName}
                       </h4>
-                      <p className="mt-3 text-sm leading-relaxed text-[#A9B1BC]">
+                      <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#A9B1BC]">
                         {activeMember.biography ||
                           "Executive committee member of ZAAD Students Union under SA'ADA."}
                       </p>

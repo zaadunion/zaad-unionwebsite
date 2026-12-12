@@ -19,7 +19,6 @@ interface StickyState {
 }
 
 const STICKY_TOP_PX = 16;
-const MAX_NAV_BAR_WIDTH = 1024;
 
 const NAV_LINKS = [
   { label: 'Home', href: '#hero' },
@@ -96,8 +95,8 @@ export function HeroSection({ settings }: HeroSectionProps) {
     }
 
     const availableWidth = headerRect.width - padLeft - padRight;
-    const width = Math.round(Math.min(availableWidth, MAX_NAV_BAR_WIDTH));
-    const left = Math.round(headerRect.left + padLeft + (availableWidth - width) / 2);
+    const width = Math.round(availableWidth);
+    const left = Math.round(headerRect.left + padLeft);
     const headerMinHeight = Math.ceil(navHeight + padTop);
 
     let nextTop = STICKY_TOP_PX;
@@ -153,9 +152,9 @@ export function HeroSection({ settings }: HeroSectionProps) {
   }, [updateScrollState]);
 
   return (
-    <section id="hero" className="relative px-3 pt-3 sm:px-6 sm:pt-5">
+    <section id="hero" className="relative px-3 pt-3 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6 xl:px-10">
       {/* Main Architectural Showcase Container */}
-      <div className="beam-card relative mx-auto max-w-7xl min-h-[680px] sm:min-h-[760px] lg:min-h-[calc(100vh-2.5rem)] flex flex-col justify-between overflow-hidden rounded-[2rem] md:rounded-[2.5rem] border border-white/10 bg-[#0C1B36] text-white shadow-2xl">
+      <div className="beam-card relative w-full min-h-[680px] sm:min-h-[760px] lg:min-h-[calc(100vh-3rem)] flex flex-col justify-between overflow-hidden rounded-[2rem] md:rounded-[2.5rem] border border-white/10 bg-[#0C1B36] text-white shadow-2xl">
         {/* Subtle Architectural Grid & Soft Top Radial Vignette */}
         <div className="pointer-events-none absolute inset-0 bg-architectural-grid opacity-80" />
         <div
@@ -232,7 +231,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
                   }
                 : undefined
             }
-            className={`mx-auto w-full max-w-5xl flex items-center justify-between gap-4 sm:gap-6 rounded-xl sm:rounded-2xl border bg-[#09152B]/92 px-3 py-1.5 sm:px-6 sm:py-2 backdrop-blur-md transition-shadow duration-200 ${
+            className={`mx-auto w-full flex items-center justify-between gap-4 sm:gap-6 rounded-xl sm:rounded-2xl border bg-[#09152B]/92 px-3 py-1.5 sm:px-6 sm:py-2 backdrop-blur-md transition-shadow duration-200 ${
               sticky.pinned
                 ? 'border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.65)]'
                 : 'border-white/10'
@@ -254,7 +253,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
             </a>
 
             {/* Zone 2: Clean Single-Line Typographic Navigation Links */}
-            <nav className="hidden xl:flex items-center gap-6 text-[13px] font-medium">
+            <nav className="hidden lg:flex items-center gap-7 text-sm lg:text-[15px] font-medium">
               {NAV_LINKS.map((item) => {
                 const isActive = activeHref === item.href;
                 return (
@@ -283,7 +282,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
             <button
               type="button"
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="xl:hidden rounded-lg sm:rounded-xl p-1.5 sm:p-2 text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#51C4E5] transition shrink-0"
+              className="lg:hidden rounded-lg sm:rounded-xl p-1.5 sm:p-2 text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#51C4E5] transition shrink-0"
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -304,7 +303,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
                     }
                   : undefined
               }
-              className="mt-2 rounded-2xl border border-white/10 bg-[#09152B]/98 p-4 shadow-2xl backdrop-blur-md xl:hidden"
+              className="mt-2 rounded-2xl border border-white/10 bg-[#09152B]/98 p-4 shadow-2xl backdrop-blur-md lg:hidden"
             >
               <div className="flex flex-col gap-1">
                 {NAV_LINKS.map((item) => {
@@ -333,13 +332,13 @@ export function HeroSection({ settings }: HeroSectionProps) {
         </header>
 
         {/* Hero Composition */}
-        <div className="relative z-10 flex flex-1 flex-col justify-between px-6 pt-10 pb-10 sm:px-12 sm:pt-14 sm:pb-14">
-          <div className="mx-auto my-auto max-w-4xl py-8 sm:py-12 text-center">
+        <div className="relative z-10 flex flex-1 flex-col justify-between px-6 pt-10 pb-10 sm:px-10 lg:px-12 sm:pt-14 sm:pb-14">
+          <div className="mx-auto my-auto max-w-6xl py-8 sm:py-12 text-center">
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
-              className="inline-flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm font-medium text-[#51C4E5]"
+              className="inline-flex flex-wrap items-center justify-center gap-2.5 text-sm sm:text-base lg:text-lg font-medium text-[#51C4E5]"
             >
               <span>{settings.heroBadgeSubtitle || "Union under SA'ADA"}</span>
               <span aria-hidden="true" className="text-white/30">·</span>
@@ -362,12 +361,12 @@ export function HeroSection({ settings }: HeroSectionProps) {
                       delay: 0.05,
                       ease: [0.16, 1, 0.3, 1],
                     }}
-                    className="zaad-shimmer-text block text-[38px] leading-[1.04] font-extrabold tracking-[-0.035em] sm:text-[62px] lg:text-[74px]"
+                    className="zaad-shimmer-text block text-[44px] leading-[1.02] font-extrabold tracking-[-0.035em] sm:text-[72px] lg:text-[96px] xl:text-[116px]"
                   >
                     {leadWord}
                   </motion.span>
                   {restWords.length > 0 && (
-                    <span className="mt-1 sm:mt-1.5 block text-[36px] leading-[1.08] font-semibold tracking-[-0.025em] text-white/75 sm:text-[60px] lg:text-[72px]">
+                    <span className="mt-1.5 sm:mt-2 block text-[38px] leading-[1.06] font-semibold tracking-[-0.025em] text-white/75 sm:text-[66px] lg:text-[88px] xl:text-[104px]">
                       {restWords.map((word, idx) => (
                         <span key={`${word}-${idx}`}>
                           <motion.span
@@ -395,7 +394,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.52, ease: [0.16, 1, 0.3, 1] }}
-              className="mx-auto mt-4 max-w-2xl text-base sm:text-xl font-medium tracking-tight text-white/85 text-balance"
+              className="mx-auto mt-5 max-w-3xl text-lg sm:text-2xl lg:text-[26px] font-medium tracking-tight text-white/85 text-balance"
             >
               {settings.tagline}
             </motion.p>
@@ -406,7 +405,7 @@ export function HeroSection({ settings }: HeroSectionProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.45, delay: 0.72, ease: [0.16, 1, 0.3, 1] }}
-            className="beam-divider-top beam-delay-2 mx-auto mt-auto w-full max-w-5xl border-t border-white/10 pt-8 sm:pt-10"
+            className="beam-divider-top beam-delay-2 mx-auto mt-auto w-full border-t border-white/10 pt-8 sm:pt-10"
           >
             <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-12 md:gap-0 md:divide-x md:divide-white/10">
               {/* Left Narrative Column */}
@@ -416,10 +415,10 @@ export function HeroSection({ settings }: HeroSectionProps) {
                 transition={{ duration: 0.5, delay: 0.78, ease: [0.16, 1, 0.3, 1] }}
                 className="md:col-span-7 md:pr-10 text-center md:text-left"
               >
-                <p className="text-xs font-semibold tracking-wide text-[#51C4E5]">
+                <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#51C4E5]">
                   Union Mandate
                 </p>
-                <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-[#C7CED8] max-w-2xl mx-auto md:mx-0">
+                <p className="mt-2.5 text-base sm:text-lg leading-relaxed text-[#C7CED8] max-w-3xl mx-auto md:mx-0">
                   {settings.heroDescription}
                 </p>
               </motion.div>
@@ -431,13 +430,13 @@ export function HeroSection({ settings }: HeroSectionProps) {
                 transition={{ duration: 0.5, delay: 0.9, ease: [0.16, 1, 0.3, 1] }}
                 className="md:col-span-5 md:pl-10 flex flex-col items-center md:items-start text-center md:text-left space-y-2.5"
               >
-                <p className="text-xs font-semibold tracking-wide text-[#51C4E5]">
+                <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#51C4E5]">
                   {settings.heroBadgeSubtitle || "Union under SA'ADA"}
                 </p>
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white">
                   {settings.heroBadgeTitle || "Islamic Da'wa Academy"}
                 </h2>
-                <p className="text-xs sm:text-sm leading-relaxed text-[#A9B1BC]">
+                <p className="text-sm sm:text-base leading-relaxed text-[#A9B1BC]">
                   Scholarly Rigor · Purposeful Da&apos;wa · Student Representation
                 </p>
               </motion.div>

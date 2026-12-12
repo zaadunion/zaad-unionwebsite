@@ -6,7 +6,7 @@ import { sanitizeUrl } from '@/src/lib/validation';
 export function EventsSection({ events }: { events: UnionEvent[] }) {
 
   return (
-    <section id="events" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+    <section id="events" className="w-full px-4 py-16 sm:px-6 lg:px-8 xl:px-10">
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -15,10 +15,10 @@ export function EventsSection({ events }: { events: UnionEvent[] }) {
         className="beam-divider beam-delay-2 mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-6"
       >
         <div>
-          <p className="font-mono-tabular text-xs font-medium tracking-wide text-[#51C4E5]">
+          <p className="font-mono-tabular text-xs sm:text-sm font-medium tracking-wide text-[#51C4E5]">
             03 · Events &amp; Activities
           </p>
-          <h2 className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h2 className="mt-2 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
             Programs &amp; <span className="text-saath-gradient">Milestones</span>
           </h2>
         </div>
@@ -64,7 +64,7 @@ export function EventsSection({ events }: { events: UnionEvent[] }) {
                   </div>
 
                   <div className="flex-1 p-6 space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#51C4E5]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#51C4E5]">
                       <span className="font-semibold capitalize">{ev.status}</span>
                       <span aria-hidden="true" className="text-white/25">·</span>
                       <span className="inline-flex items-center gap-1 font-mono-tabular text-[#A9B1BC]">
@@ -80,10 +80,10 @@ export function EventsSection({ events }: { events: UnionEvent[] }) {
                       )}
                     </div>
 
-                    <h3 className="text-xl font-bold tracking-tight text-white leading-snug">
+                    <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-snug">
                       {ev.title}
                     </h3>
-                  <p className="text-sm leading-relaxed text-[#A9B1BC]">{ev.description}</p>
+                  <p className="text-sm sm:text-base leading-relaxed text-[#A9B1BC]">{ev.description}</p>
                 </div>
               </motion.article>
             );

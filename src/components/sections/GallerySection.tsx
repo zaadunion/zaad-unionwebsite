@@ -25,7 +25,7 @@ export function GallerySection({ images }: { images: GalleryImage[] }) {
   }, [lightboxIdx, images.length]);
 
   return (
-    <section id="gallery" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+    <section id="gallery" className="w-full px-4 py-16 sm:px-6 lg:px-8 xl:px-10">
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -34,10 +34,10 @@ export function GallerySection({ images }: { images: GalleryImage[] }) {
         className="beam-divider beam-delay-3 mb-10 flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between"
       >
         <div>
-          <p className="font-mono-tabular text-xs font-medium tracking-wide text-[#51C4E5]">
+          <p className="font-mono-tabular text-xs sm:text-sm font-medium tracking-wide text-[#51C4E5]">
             04 · Visual Archive
           </p>
-          <h2 className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          <h2 className="mt-2 text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
             Photo <span className="text-saath-gradient">Gallery</span>
           </h2>
         </div>
@@ -82,8 +82,8 @@ export function GallerySection({ images }: { images: GalleryImage[] }) {
                 <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#071124]/90 via-[#071124]/35 to-transparent p-5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
                   <div className="flex items-end justify-between gap-2">
                     <div>
-                      <p className="text-xs font-medium text-[#51C4E5]">{img.category}</p>
-                      <h3 className="text-sm font-bold text-white">{img.title}</h3>
+                      <p className="text-xs sm:text-sm font-medium text-[#51C4E5]">{img.category}</p>
+                      <h3 className="text-base font-bold text-white">{img.title}</h3>
                     </div>
                     <Maximize2 className="h-4 w-4 text-white shrink-0" />
                   </div>

@@ -868,7 +868,7 @@ export function AdminDashboard({
             <>
               {/* 1. OVERVIEW */}
               {tab === 'overview' && (
-                <div className="space-y-8 max-w-6xl">
+                <div className="space-y-8 w-full">
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     {[
                       { label: 'Committee Members', value: committee.length },
@@ -1011,7 +1011,7 @@ export function AdminDashboard({
 
               {/* 2. CONTENT & LAYOUT */}
               {tab === 'settings' && (
-                <div className="space-y-6 max-w-4xl">
+                <div className="space-y-6 w-full">
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#0C1B36] p-4">
                     <button
                       type="button"
@@ -1286,7 +1286,7 @@ export function AdminDashboard({
 
               {/* 3. PRESIDENT & CORE COMMITTEE */}
               {tab === 'committee' && (
-                <div className="space-y-6 max-w-4xl">
+                <div className="space-y-6 w-full">
                   <form onSubmit={handleAddMember} className="glass-panel rounded-2xl p-6 space-y-4">
                     <h2 className="text-base font-bold text-[#51C4E5]">
                       Add President or Core Committee Member
@@ -1661,7 +1661,7 @@ export function AdminDashboard({
 
               {/* 4. MEDIA & GALLERY */}
               {tab === 'gallery' && (
-                <div className="space-y-8 max-w-5xl">
+                <div className="space-y-8 w-full">
                   {/* Multi-File Batch Upload */}
                   <div className="glass-panel rounded-2xl p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -2009,7 +2009,7 @@ export function AdminDashboard({
 
               {/* 5. EVENTS */}
               {tab === 'events' && (
-                <div className="space-y-6 max-w-4xl">
+                <div className="space-y-6 w-full">
                   <form onSubmit={handleAddEvent} className="glass-panel rounded-2xl p-6 space-y-4">
                     <h2 className="text-base font-bold text-[#51C4E5]">Create New Event</h2>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -2179,7 +2179,7 @@ export function AdminDashboard({
 
               {/* 6. MESSAGES */}
               {tab === 'messages' && (
-                <div className="space-y-4 max-w-4xl">
+                <div className="space-y-4 w-full">
                   {messages.length === 0 ? (
                     <div className="glass-panel rounded-2xl p-10 text-center text-sm text-[#BDBDBD]">
                       No messages received yet.
@@ -2246,7 +2246,7 @@ export function AdminDashboard({
 
               {/* 8. SUPABASE DATABASE MANAGEMENT */}
               {tab === 'database' && (
-                <div className="space-y-6 max-w-4xl">
+                <div className="space-y-6 w-full">
                   <div className="glass-panel rounded-2xl p-6 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
@@ -2421,7 +2421,7 @@ export function AdminDashboard({
 
               {/* 9. ADMIN PASSWORD */}
               {tab === 'admins' && (
-                <div className="space-y-6 max-w-4xl">
+                <div className="space-y-6 w-full">
                   <div className="glass-panel rounded-2xl p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-base font-bold text-[#51C4E5] flex items-center gap-2">
