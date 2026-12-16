@@ -51,7 +51,9 @@ export function EventsSection({ events }: { events: UnionEvent[] }) {
                     {poster ? (
                       <img
                         src={poster}
-                        alt={ev.title}
+                        alt={`${ev.title} (${ev.eventDate}) — ZAAD Students Union Event`}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                       />

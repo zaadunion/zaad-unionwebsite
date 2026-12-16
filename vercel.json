@@ -10,11 +10,19 @@
   },
   "rewrites": [
     {
+      "source": "/robots.txt",
+      "destination": "/api/index?__vercel_path=robots.txt"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index?__vercel_path=sitemap.xml"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/index?__vercel_path=:path*"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|robots\\.txt$|sitemap\\.xml$).*)",
       "destination": "/index.html"
     }
   ]

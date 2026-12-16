@@ -996,6 +996,82 @@ export async function createExpressApp(): Promise<express.Express> {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  const resolvePublicOrigin = (req: Request): string => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim();
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    if (forwardedHost) {
+      const proto =
+        forwardedProto ||
+        (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(forwardedHost) ? 'http' : 'https');
+      return `${proto}://${forwardedHost}`;
+    }
+    const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    return envUrl || `http://localhost:${PORT}`;
+  };
+
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+
+  app.get(['/robots.txt', '/api/robots.txt'], (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /admin/',
+        'Disallow: /api/',
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n')
+    );
+  });
+
+  app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    let lastMod = new Date().toISOString().slice(0, 10);
+    try {
+      const store = await readUnionStore();
+      const latestMs = getStoreLatestTimestamp(store);
+      if (latestMs > 0) {
+        lastMod = new Date(latestMs).toISOString().slice(0, 10);
+      }
+    } catch {
+      // Fallback to today's date
+    }
+
+    const escapeXml = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${escapeXml(`${origin}/`)}</loc>
+    <lastmod>${lastMod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
+`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(xml);
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',

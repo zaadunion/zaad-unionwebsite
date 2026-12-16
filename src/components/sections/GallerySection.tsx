@@ -70,7 +70,9 @@ export function GallerySection({ images }: { images: GalleryImage[] }) {
                 {safeImg ? (
                   <img
                     src={safeImg}
-                    alt={img.title}
+                    alt={`${img.title} — ${img.category} | ZAAD Students Union`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105"
                   />

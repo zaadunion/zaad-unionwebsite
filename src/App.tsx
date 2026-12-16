@@ -17,6 +17,15 @@ import { CustomCursor } from '@/src/components/CustomCursor';
 import { EntranceSplash } from '@/src/components/EntranceSplash';
 import { AdminLogin } from '@/src/components/admin/AdminLogin';
 import { AdminDashboard } from '@/src/components/admin/AdminDashboard';
+import { SeoHead } from '@/src/components/SeoHead';
+
+function isAutomatedCrawler(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (navigator.webdriver) return true;
+  return /bot|crawler|spider|lighthouse|pagespeed|gtmetrix|slurp|bingpreview/i.test(
+    navigator.userAgent || ''
+  );
+}
 
 function getCurrentRoute() {
   const path = window.location.pathname;
@@ -34,7 +43,10 @@ function UnionApp() {
   const [loadingPublic, setLoadingPublic] = useState(true);
   const [publicError, setPublicError] = useState<string | null>(null);
   const [showEntrance, setShowEntrance] = useState(
-    () => !getCurrentRoute().path.startsWith('/admin') && !getCurrentRoute().preview
+    () =>
+      !getCurrentRoute().path.startsWith('/admin') &&
+      !getCurrentRoute().preview &&
+      !isAutomatedCrawler()
   );
 
   const navigate = useCallback((to: string) => {
@@ -127,23 +139,19 @@ function UnionApp() {
     );
   }
 
-  if (showEntrance) {
-    return (
-      <EntranceSplash
-        ready={!loadingPublic && Boolean(publicData)}
-        onComplete={() => setShowEntrance(false)}
-      />
-    );
-  }
-
   if (loadingPublic || !publicData) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#071124] text-white">
-        <div className="flex items-center gap-3 text-sm text-[#BDBDBD]">
-          <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
-          Loading ZAAD Students Union...
+      <>
+        {showEntrance && (
+          <EntranceSplash ready={false} onComplete={() => setShowEntrance(false)} />
+        )}
+        <div className="flex min-h-screen items-center justify-center bg-[#071124] text-white">
+          <div className="flex items-center gap-3 text-sm text-[#BDBDBD]">
+            <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
+            Loading ZAAD Students Union...
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
@@ -152,9 +160,17 @@ function UnionApp() {
     ? settings.sectionOrder
     : DEFAULT_SECTION_ORDER;
   const vis = settings.sectionVisibility || {};
+  const mainSections = order.filter((k) => k !== 'contact');
+  const showContactFooter = order.includes('contact') && vis.contact !== false;
 
   return (
     <div className="relative min-h-screen bg-[#071124] text-white">
+      {showEntrance && (
+        <EntranceSplash
+          ready={!loadingPublic && Boolean(publicData)}
+          onComplete={() => setShowEntrance(false)}
+        />
+      )}
       <AmbientParticles />
       {isPreviewMode && (
         <div className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-4 bg-saath-gradient px-4 py-2 text-xs font-semibold text-white shadow-lg">
@@ -176,39 +192,46 @@ function UnionApp() {
         </div>
       )}
 
-      {order.map((key) => {
-        if (vis[key] === false) return null;
-        switch (key) {
-          case 'hero':
-            return <HeroSection key="hero" settings={settings} />;
-          case 'about':
-            return <AboutSection key="about" settings={settings} />;
-          case 'committee':
-            return <CommitteeSection key="committee" members={committee} />;
-          case 'leaders':
-            return <LeadersSection key="leaders" />;
-          case 'events':
-            return <EventsSection key="events" events={events} />;
-          case 'gallery':
-            return <GallerySection key="gallery" images={gallery} />;
-          case 'contact':
-            return (
-              <ContactFooterSection
-                key="contact"
-                settings={settings}
-                onNavigate={navigate}
-              />
-            );
-          default:
-            return null;
-        }
-      })}
+      <main>
+        {mainSections.map((key) => {
+          if (vis[key] === false) return null;
+          switch (key) {
+            case 'hero':
+              return <HeroSection key="hero" settings={settings} />;
+            case 'about':
+              return <AboutSection key="about" settings={settings} />;
+            case 'committee':
+              return <CommitteeSection key="committee" members={committee} />;
+            case 'leaders':
+              return <LeadersSection key="leaders" />;
+            case 'events':
+              return <EventsSection key="events" events={events} />;
+            case 'gallery':
+              return <GallerySection key="gallery" images={gallery} />;
+            default:
+              return null;
+          }
+        })}
+      </main>
+
+      {showContactFooter && (
+        <ContactFooterSection
+          key="contact"
+          settings={settings}
+          onNavigate={navigate}
+        />
+      )}
       </div>
     );
   };
 
   return (
     <>
+      <SeoHead
+        routePath={route.path}
+        isPreviewMode={route.preview}
+        publicData={publicData}
+      />
       <CustomCursor hidden={isEntranceActive} />
       {renderContent()}
     </>

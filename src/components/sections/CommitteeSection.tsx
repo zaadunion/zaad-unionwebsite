@@ -57,7 +57,9 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
                 {presidentPhoto ? (
                   <img
                     src={presidentPhoto}
-                    alt={president.fullName}
+                    alt={`${president.fullName} — ${president.position}, ZAAD Students Union`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
@@ -169,7 +171,9 @@ export function CommitteeSection({ members }: { members: CommitteeMember[] }) {
                     {activePhoto ? (
                       <img
                         src={activePhoto}
-                        alt={activeMember.fullName}
+                        alt={`${activeMember.fullName} — ${activeMember.position}, ZAAD Students Union`}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />

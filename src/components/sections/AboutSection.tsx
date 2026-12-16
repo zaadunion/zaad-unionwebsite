@@ -46,7 +46,9 @@ export function AboutSection({ settings }: { settings: SiteSettings }) {
               <>
                 <img
                   src={aboutImg}
-                  alt={`About ${settings.unionName}`}
+                  alt={`About ${settings.unionName} at ${settings.institutionInfo || "Islamic Da'wa Academy"}`}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
                   className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
