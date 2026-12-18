@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Menu, X } from 'lucide-react';
 import { SiteSettings } from '@/src/types/union';
 import { UnionLogo } from '@/src/components/UnionLogo';
-import zaadLogoBg from '@/src/assets/images/Zaad-removebg-preview (1).png';
+import zaadLogoBg from '@/src/assets/images/zaad-emblem.png';
 
 interface HeroSectionProps {
   settings: SiteSettings;

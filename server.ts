@@ -65,13 +65,6 @@ const DATA_DIR = resolveWritableDir(path.resolve(process.cwd(), 'data'), 'data')
 const PASSCODE_FILE = path.resolve(DATA_DIR, 'admin-passcode.json');
 const UNION_DATA_FILE = path.resolve(DATA_DIR, 'union-data.json');
 const BUNDLED_DATA_FILE = path.resolve(process.cwd(), 'data', 'union-data.json');
-const ATTACHMENT_SEED_FILE = path.resolve(
-  process.cwd(),
-  'public',
-  'assets',
-  'aistudio',
-  'union-data_e08ceb1a.json'
-);
 const CLOUDINARY_STORE_PUBLIC_ID = 'zaad-union/store/union-data.json';
 const CLOUDINARY_PASSCODE_PUBLIC_ID = 'zaad-union/store/admin-passcode.json';
 const ALLOWED_MEDIA_PUBLIC_ID_RE =
@@ -728,8 +721,8 @@ async function writeUnionStoreAtomic(data: UnionDataStore): Promise<void> {
   await fs.promises.rename(tmpPath, UNION_DATA_FILE);
 }
 
-async function loadSeedStoreFromAttachmentOrLocal(): Promise<UnionDataStore | null> {
-  for (const filePath of [BUNDLED_DATA_FILE, ATTACHMENT_SEED_FILE, UNION_DATA_FILE]) {
+async function loadBundledSeedStore(): Promise<UnionDataStore | null> {
+  for (const filePath of [BUNDLED_DATA_FILE, UNION_DATA_FILE]) {
     if (!fs.existsSync(filePath)) continue;
     try {
       const raw = JSON.parse(
@@ -767,7 +760,7 @@ function syncSeedToNewCloudinaryOnStartup(): Promise<void> {
 
       if (!cloudStore) {
         const sourceStore =
-          localStore || (await loadSeedStoreFromAttachmentOrLocal()) || createInitialUnionStore();
+          localStore || (await loadBundledSeedStore()) || createInitialUnionStore();
         const { migratedCount } = await migrateExternalCloudinaryImages(sourceStore);
         await writeUnionStoreAtomic(sourceStore);
         await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, sourceStore);
@@ -835,7 +828,7 @@ async function readLocalOrCloudUnionStore(): Promise<UnionDataStore> {
         }
 
         const initial =
-          (await loadSeedStoreFromAttachmentOrLocal()) || createInitialUnionStore();
+          (await loadBundledSeedStore()) || createInitialUnionStore();
         await migrateExternalCloudinaryImages(initial).catch(() => undefined);
         await writeUnionStoreAtomic(initial).catch(() => undefined);
         await uploadPrivateJsonToCloudinary(CLOUDINARY_STORE_PUBLIC_ID, initial).catch(

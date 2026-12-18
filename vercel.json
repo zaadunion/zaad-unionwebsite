@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{server.js,data/**,supabase/**,supabase-config.json,public/assets/aistudio/union-data_e08ceb1a.json}"
+      "includeFiles": "{server.js,data/**,supabase/**,supabase-config.json}"
     }
   },
   "rewrites": [
