@@ -13,7 +13,7 @@ export function EntranceSplash({ ready, onComplete }: EntranceSplashProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
-    const holdMs = prefersReduced ? 500 : 2000;
+    const holdMs = prefersReduced ? 700 : 3000;
     const timer = window.setTimeout(() => {
       setMinDurationElapsed(true);
     }, holdMs);
@@ -27,7 +27,7 @@ export function EntranceSplash({ ready, onComplete }: EntranceSplashProps) {
 
   useEffect(() => {
     if (!exiting) return;
-    const finishMs = prefersReduced ? 220 : 500;
+    const finishMs = prefersReduced ? 240 : 620;
     const timer = window.setTimeout(() => {
       onComplete();
     }, finishMs);
@@ -40,7 +40,7 @@ export function EntranceSplash({ ready, onComplete }: EntranceSplashProps) {
       initial={{ opacity: 1 }}
       animate={exiting ? { opacity: 0 } : { opacity: 1 }}
       transition={{
-        duration: prefersReduced ? 0.2 : 0.48,
+        duration: prefersReduced ? 0.22 : 0.6,
         ease: [0.16, 1, 0.3, 1],
       }}
       className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#171C2B] px-6 select-none"
@@ -63,11 +63,11 @@ export function EntranceSplash({ ready, onComplete }: EntranceSplashProps) {
             transition={{
               duration: exiting
                 ? prefersReduced
-                  ? 0.2
-                  : 0.48
+                  ? 0.22
+                  : 0.6
                 : prefersReduced
-                ? 0.25
-                : 1.15,
+                ? 0.3
+                : 1.6,
               ease: [0.16, 1, 0.3, 1],
             }}
             className="h-72 w-72 sm:h-96 sm:w-96 md:h-[28rem] md:w-[28rem] max-w-[82vw] max-h-[65vh] object-contain drop-shadow-[0_0_22px_rgba(255,255,255,0.2)]"
@@ -92,7 +92,7 @@ export function EntranceSplash({ ready, onComplete }: EntranceSplashProps) {
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
-              transition={{ duration: 1.9, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 2.9, ease: [0.16, 1, 0.3, 1] }}
               style={{ transformOrigin: 'left center' }}
               className="h-full w-full bg-gradient-to-r from-[#327DBB] via-[#51C4E5] to-white"
             />

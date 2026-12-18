@@ -81,6 +81,10 @@ function UnionApp() {
     void loadPublic();
   }, [loadPublic]);
 
+  const handleEntranceComplete = useCallback(() => {
+    setShowEntrance(false);
+  }, []);
+
   const isEntranceActive = !route.path.startsWith('/admin') && !publicError && showEntrance;
 
   const renderContent = () => {
@@ -141,17 +145,12 @@ function UnionApp() {
 
   if (loadingPublic || !publicData) {
     return (
-      <>
-        {showEntrance && (
-          <EntranceSplash ready={false} onComplete={() => setShowEntrance(false)} />
-        )}
-        <div className="flex min-h-screen items-center justify-center bg-[#071124] text-white">
-          <div className="flex items-center gap-3 text-sm text-[#BDBDBD]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
-            Loading ZAAD Students Union...
-          </div>
+      <div className="flex min-h-screen items-center justify-center bg-[#071124] text-white">
+        <div className="flex items-center gap-3 text-sm text-[#BDBDBD]">
+          <Loader2 className="h-5 w-5 animate-spin text-[#51C4E5]" />
+          Loading ZAAD Students Union...
         </div>
-      </>
+      </div>
     );
   }
 
@@ -165,12 +164,6 @@ function UnionApp() {
 
   return (
     <div className="relative min-h-screen bg-[#071124] text-white">
-      {showEntrance && (
-        <EntranceSplash
-          ready={!loadingPublic && Boolean(publicData)}
-          onComplete={() => setShowEntrance(false)}
-        />
-      )}
       <AmbientParticles />
       {isPreviewMode && (
         <div className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-4 bg-saath-gradient px-4 py-2 text-xs font-semibold text-white shadow-lg">
@@ -233,6 +226,12 @@ function UnionApp() {
         publicData={publicData}
       />
       <CustomCursor hidden={isEntranceActive} />
+      {isEntranceActive && (
+        <EntranceSplash
+          ready={!loadingPublic && Boolean(publicData)}
+          onComplete={handleEntranceComplete}
+        />
+      )}
       {renderContent()}
     </>
   );
